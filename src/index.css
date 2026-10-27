@@ -168,16 +168,18 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+/* Only the wrap style: the `text-wrap` shorthand also sets the wrap mode, and being
+   unlayered it beat Tailwind's `truncate`, so long titles broke onto a second line. */
 h1,
 h2,
 h3 {
-  text-wrap: balance;
+  text-wrap-style: balance;
   font-family: var(--font-display);
   letter-spacing: -0.01em;
 }
 
 p {
-  text-wrap: pretty;
+  text-wrap-style: pretty;
 }
 
 .img-outline {

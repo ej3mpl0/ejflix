@@ -51,6 +51,7 @@ import type {
   CustomList,
   ListItem,
   Person,
+  PersonProfile,
   RecommendationRow,
   ParentalStatus,
   TraktDeviceCode,
@@ -361,4 +362,7 @@ export const api = {
   getCalendar: (daysBack: number) => invoke<CalendarData>("get_calendar", { daysBack }),
   getRecommendations: () => invoke<RecommendationRow[]>("get_recommendations"),
   searchPeople: (query: string) => invoke<Person[]>("search_people", { query }),
+  /** Who someone in a cast is and what they made; `from` is the IMDb id of the title it was clicked in. */
+  personProfile: (args: { name: string; lang: string; from: string | null }) =>
+    invoke<PersonProfile>("person_profile", { args }),
 };

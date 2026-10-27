@@ -19,6 +19,7 @@ mod update;
 mod parental;
 mod trakt;
 mod party;
+mod people;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -172,6 +173,8 @@ pub struct AppState {
     pub account: account::AccountState,
     /// Built-in BitTorrent engine for addon sources that come as a bare info hash.
     pub torrents: Arc<torrent::TorrentEngine>,
+    /// Cast and crew pages (Wikidata and Wikipedia).
+    pub people: people::People,
 }
 
 impl AppState {
@@ -189,6 +192,7 @@ impl AppState {
             downloads: Arc::new(downloads::Downloads::new()),
             account: account::AccountState::new(),
             torrents: Arc::new(torrent::TorrentEngine::new()),
+            people: people::People::new(),
         }
     }
 }
@@ -2267,6 +2271,42 @@ async fn addon_metas(
     Ok(state.addons.metas(&addons, &args.kind, &args.ids).await)
 }
 
+/// The page of someone in a cast: who they are and what they made. A restricted profile
+/// only gets the titles its addons describe within its age limit.
+#[tauri::command]
+async fn person_profile(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    args: people::PersonQuery,
+) -> Result<people::PersonProfile, String> {
+    let mut profile = state.people.profile(&args).await?;
+    if parental::current().is_some() {
+        let addons = loaded_addons(&app, &state).await;
+        let gate = Arc::new(tokio::sync::Semaphore::new(8));
+        let handles: Vec<_> = profile
+            .credits
+            .iter()
+            .filter(|credit| !parental::is_adult_label(&credit.title))
+            .map(|credit| {
+                let (client, addons, gate) = (Arc::clone(&state.addons), addons.clone(), Arc::clone(&gate));
+                let (kind, id) = (credit.kind.clone(), credit.imdb.clone());
+                tauri::async_runtime::spawn(async move {
+                    let _permit = gate.acquire_owned().await.ok()?;
+                    client.meta(&addons, &kind, &id).await.ok().map(|_| id)
+                })
+            })
+            .collect();
+        let mut allowed = std::collections::HashSet::new();
+        for handle in handles {
+            if let Ok(Some(id)) = handle.await {
+                allowed.insert(id);
+            }
+        }
+        profile.credits.retain(|credit| allowed.contains(&credit.imdb));
+    }
+    Ok(profile)
+}
+
 #[tauri::command]
 async fn addon_library_list(
     app: tauri::AppHandle,
@@ -3104,6 +3144,7 @@ pub fn run() {
             addon_progress_list,
             addon_progress_remove,
             addon_metas,
+            person_profile,
             addon_library_list,
             addon_library_set,
             iptv_status,

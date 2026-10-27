@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Clapperboard, Globe, ListPlus, ListVideo, Play, RotateCcw, Shuffle } from "lucide-react";
-import type { Movie, Person } from "../lib/types";
+import type { Movie, PersonRef } from "../lib/types";
 import type { DetailsRoute } from "../lib/view-stack";
 import { api } from "../lib/api";
 import { externalRefForJellyfin } from "../lib/addons";
@@ -26,7 +26,7 @@ import { ProductionInfo } from "../components/ProductionInfo";
 import { DetailsSkeleton, EpisodeListSkeleton } from "../components/Skeletons";
 import { ScrollRow } from "../components/ScrollRow";
 import { TrailerDialog, playableTrailer } from "../components/TrailerDialog";
-import { PersonDialog } from "../components/PersonDialog";
+import { personRef } from "../lib/people";
 import { TrailerBackdrop, TrailerMuteButton, type TrailerPhase } from "../components/TrailerBackdrop";
 import { useTrailerGate } from "../lib/trailer-autoplay";
 import { useLocalizedInfo } from "../lib/localized";
@@ -45,6 +45,7 @@ export function DetailsPage({
   onScrolled,
   onBack,
   onPush,
+  onPerson,
   onPlay,
   onOnline,
 }: {
@@ -57,6 +58,8 @@ export function DetailsPage({
   onScrolled?: (scrolled: boolean) => void;
   onBack: () => void;
   onPush: (movie: Movie) => void;
+  /** A name in the cast or a director: their page. */
+  onPerson: (person: PersonRef, origin: { x: number; y: number } | null) => void;
   onPlay: (movie: Movie) => void;
   /** Open the online sources (addon streams) of a Jellyfin title with an IMDb id. */
   onOnline: (movie: Movie) => void;
@@ -75,7 +78,6 @@ export function DetailsPage({
   const [nextUp, setNextUp] = useState<Movie | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [showTrailer, setShowTrailer] = useState(false);
-  const [person, setPerson] = useState<Person | null>(null);
   const [error, setError] = useState("");
   /** Above the open profile's age limit. */
   const [blocked, setBlocked] = useState(false);
@@ -173,6 +175,8 @@ export function DetailsPage({
   const chapters = movie && !isSeries && hasChapterImages(movie.chapters) ? movie.chapters : [];
   const tintValue = settings.appearance.amoled ? null : tint;
   const seriesImdb = movie?.providerIds.Imdb ?? null;
+  /** Where a name was clicked: its IMDb id picks the right person among namesakes. */
+  const from = { imdb: seriesImdb, title: heading };
   const hasAddons = settings.addons.urls.length > 0 || settings.addons.peerflix;
   /** Online sources of this movie (movies only; episodes get a button per row). */
   const onlineRef = movie && hasAddons && !isSeries ? externalRefForJellyfin(movie) : null;
@@ -426,10 +430,20 @@ export function DetailsPage({
 
               <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(240px,320px)]">
                 <div className="min-w-0">
-                  <CastRow people={movie.cast} onPerson={setPerson} />
+                  <CastRow
+                    people={movie.cast}
+                    onPerson={(person, origin) => onPerson(personRef(person, from, person.id), origin)}
+                  />
                   {movie.tagline ? <p className="mt-6 text-[15px] text-text/80 italic">{movie.tagline}</p> : null}
                 </div>
-                <ProductionInfo movie={movie} aside />
+                <ProductionInfo
+                  movie={movie}
+                  aside
+                  onPerson={(name, origin) => {
+                    const crew = movie.cast.find((p) => p.name === name);
+                    onPerson(personRef({ name, imageUrl: crew?.imageUrl ?? null, role: null }, from, crew?.id ?? null), origin);
+                  }}
+                />
               </div>
 
               {chapters.length ? (
@@ -475,7 +489,6 @@ export function DetailsPage({
           </>
         )}
       </div>
-      {person ? <PersonDialog person={person} onClose={() => setPerson(null)} onOpen={onPush} onPlay={onPlay} /> : null}
       {showTrailer && trailer ? <TrailerDialog url={trailer} title={heading} onClose={() => setShowTrailer(false)} /> : null}
     </div>
   );

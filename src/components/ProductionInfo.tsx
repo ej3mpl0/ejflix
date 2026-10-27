@@ -1,16 +1,43 @@
+import { Fragment, type ReactNode } from "react";
 import type { Movie } from "../lib/types";
 import { cn } from "../lib/format";
 import { useI18n } from "../lib/locale-context";
+import { originOfEvent } from "../lib/people";
 
 /**
  * Crew, studios and the technical line-up of the file. `aside` is the narrow column
- * beside the synopsis, where the two-column list would not fit.
+ * beside the synopsis, where the two-column list would not fit. With `onPerson`, the
+ * directors open their page.
  */
-export function ProductionInfo({ movie, aside = false }: { movie: Movie; aside?: boolean }) {
+export function ProductionInfo({
+  movie,
+  aside = false,
+  onPerson,
+}: {
+  movie: Movie;
+  aside?: boolean;
+  onPerson?: (name: string, origin: { x: number; y: number } | null) => void;
+}) {
   const { t } = useI18n();
-  const rows: { label: string; value: string }[] = [
+  const directors: ReactNode =
+    onPerson && movie.directors.length
+      ? movie.directors.map((name, i) => (
+          <Fragment key={name}>
+            {i > 0 ? ", " : null}
+            <button
+              type="button"
+              onClick={(e) => onPerson(name, originOfEvent(e))}
+              aria-label={`${name}: ${t("personOpen")}`}
+              className="text-left underline decoration-white/25 underline-offset-[3px] transition-colors duration-150 hover:decoration-text"
+            >
+              {name}
+            </button>
+          </Fragment>
+        ))
+      : movie.directors.join(", ");
+  const rows: { label: string; value: ReactNode }[] = [
     { label: t("genres"), value: movie.genres.join(", ") },
-    { label: t("director"), value: movie.directors.join(", ") },
+    { label: t("director"), value: directors },
     { label: t("writers"), value: movie.writers.join(", ") },
     { label: t("studios"), value: movie.studios.join(", ") },
     { label: t("video"), value: movie.videoLabel ?? "" },

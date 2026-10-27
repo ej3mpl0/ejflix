@@ -1,5 +1,6 @@
 import type { Person } from "../lib/types";
 import { useI18n } from "../lib/locale-context";
+import { originOfEvent } from "../lib/people";
 import { ScrollRow } from "./ScrollRow";
 
 function initials(name: string): string {
@@ -11,8 +12,14 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-/** Circular cast avatars with name and role (Nuvio style). */
-export function CastRow({ people, onPerson }: { people: Person[]; onPerson?: (person: Person) => void }) {
+/** Circular cast avatars with name and role (Nuvio style); a click opens the person's page. */
+export function CastRow({
+  people,
+  onPerson,
+}: {
+  people: Person[];
+  onPerson?: (person: Person, origin: { x: number; y: number } | null) => void;
+}) {
   const { t } = useI18n();
   if (!people.length) return null;
   return (
@@ -24,11 +31,11 @@ export function CastRow({ people, onPerson }: { people: Person[]; onPerson?: (pe
             key={person.id}
             type="button"
             disabled={!onPerson}
-            onClick={() => onPerson?.(person)}
-            aria-label={onPerson ? `${person.name}: ${t("personInLibrary")}` : undefined}
+            onClick={(e) => onPerson?.(person, originOfEvent(e))}
+            aria-label={onPerson ? `${person.name}: ${t("personOpen")}` : undefined}
             className="group/person w-[116px] shrink-0 text-center disabled:cursor-default"
           >
-            <div className="img-outline mx-auto grid h-[88px] w-[88px] place-items-center overflow-hidden rounded-full bg-panel text-[22px] font-semibold text-muted transition-transform duration-150 group-hover/person:scale-105">
+            <div className="img-outline mx-auto grid h-[88px] w-[88px] place-items-center overflow-hidden rounded-full bg-panel text-[22px] font-semibold text-muted transition-[transform,box-shadow] duration-150 group-hover/person:scale-105 group-hover/person:shadow-[0_0_0_2px_var(--color-text)] group-disabled/person:!scale-100 group-disabled/person:!shadow-none">
               {person.imageUrl ? (
                 <img src={person.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
               ) : (

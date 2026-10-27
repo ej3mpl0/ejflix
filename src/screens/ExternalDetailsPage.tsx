@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCheck, Clapperboard, ListPlus, ListVideo, Play, RotateCcw, Shuffle } from "lucide-react";
-import type { AddonMetaFull, Movie, ResumeEntry } from "../lib/types";
+import type { AddonMetaFull, Movie, PersonRef, ResumeEntry } from "../lib/types";
 import type { DetailsRoute } from "../lib/view-stack";
 import { api } from "../lib/api";
 import { cn, episodeCode, isNewlyAired } from "../lib/format";
@@ -30,6 +30,7 @@ import { useCustomLists } from "../lib/lists-context";
 import { startShuffle } from "../lib/play-queue";
 import { WatchTogetherButton } from "../components/PartyButton";
 import { ProgressTrack } from "../components/ProgressTrack";
+import { personRef } from "../lib/people";
 
 /**
  * Details of an online title (Stremio addon metadata). Playing anything opens the
@@ -42,6 +43,7 @@ export function ExternalDetailsPage({
   onScrolled,
   onBack,
   onOpen,
+  onPerson,
   onPlay,
 }: {
   route: DetailsRoute;
@@ -53,6 +55,8 @@ export function ExternalDetailsPage({
   onBack: () => void;
   /** Opening another title from the "more like this" rail. */
   onOpen: (movie: Movie) => void;
+  /** A name in the cast or a director: their page. */
+  onPerson: (person: PersonRef, origin: { x: number; y: number } | null) => void;
   onPlay: (movie: Movie) => void;
 }) {
   const { t, locale } = useI18n();
@@ -190,6 +194,8 @@ export function ExternalDetailsPage({
     return Number.isNaN(date.getTime()) ? iso.slice(0, 10) : releaseFormat.format(date);
   };
 
+  /** Where a name was clicked: its IMDb id picks the right person among namesakes. */
+  const from = { imdb: ext.imdb ?? (ext.metaId.startsWith("tt") ? ext.metaId : null), title: movie.name };
   const positionOf = (videoId: string) => progress.find((p) => p.key === videoId) ?? null;
   const withPosition = (item: Movie): Movie => {
     const entry = positionOf(item.external?.videoId ?? "");
@@ -464,9 +470,13 @@ export function ExternalDetailsPage({
 
               <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(240px,320px)]">
                 <div className="min-w-0">
-                  <CastRow people={movie.cast} />
+                  <CastRow people={movie.cast} onPerson={(person, origin) => onPerson(personRef(person, from), origin)} />
                 </div>
-                <ProductionInfo movie={movie} aside />
+                <ProductionInfo
+                  movie={movie}
+                  aside
+                  onPerson={(name, origin) => onPerson(personRef({ name, imageUrl: null, role: null }, from), origin)}
+                />
               </div>
               <div className="-mx-page">
                 <OnlineSimilarRail meta={meta} movie={movie} onOpen={onOpen} onPlay={onPlay} />

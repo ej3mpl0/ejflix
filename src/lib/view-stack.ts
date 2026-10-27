@@ -1,4 +1,4 @@
-import type { ItemKind, Movie } from "./types";
+import type { ItemKind, Movie, PersonRef } from "./types";
 import { seriesSeedOf } from "./addons";
 
 /** One details page on top of Home. */
@@ -12,6 +12,8 @@ export type DetailsRoute = {
   seed: Movie | null;
   /** Where the page grows from (the clicked poster), in viewport pixels. */
   origin: { x: number; y: number } | null;
+  /** A person's page instead of a title's. */
+  person?: PersonRef | null;
   leaving?: boolean;
 };
 
@@ -33,6 +35,11 @@ export function routeFor(movie: Movie): DetailsRoute {
     };
   }
   return { key: Date.now(), id: movie.id, kind: movie.kind, seasonId: null, seed: movie, origin };
+}
+
+/** The page of someone in a cast, growing from where their face was clicked. */
+export function routeForPerson(person: PersonRef, origin: { x: number; y: number } | null = null): DetailsRoute {
+  return { key: Date.now(), id: `person:${person.name.toLowerCase()}`, kind: "Person", seasonId: null, seed: null, origin, person };
 }
 
 function originOf(itemId: string): { x: number; y: number } | null {

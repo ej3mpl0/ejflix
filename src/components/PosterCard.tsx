@@ -33,6 +33,7 @@ export function PosterCard({
   delay = 0,
   layout = "row",
   menu = [],
+  tag,
 }: {
   movie: Movie;
   onOpen: (movie: Movie) => void;
@@ -41,6 +42,8 @@ export function PosterCard({
   layout?: "row" | "grid" | "wall";
   /** Extra entries of the card's menu ("Remove from this list" on a list page). */
   menu?: MenuAction[];
+  /** A word over the corner of the poster ("Directing", "Coming soon"). */
+  tag?: string;
 }) {
   const { t } = useI18n();
   const { openPicker } = useCustomLists();
@@ -49,6 +52,8 @@ export function PosterCard({
     : menu;
   const flags = useItemFlags(movie);
   const [loaded, setLoaded] = useState(false);
+  /** The artwork is gone (a 404 from the image host): the title stands in for it. */
+  const [broken, setBroken] = useState(false);
   const runtime = formatRuntime(movie.runtimeTicks);
   const meta = [movie.year ? String(movie.year) : null, runtime || null].filter(Boolean).join(" • ");
   const wall = layout === "wall";
@@ -118,12 +123,13 @@ export function PosterCard({
           aria-label={movie.name}
         >
           <div className="aspect-[2/3] w-full bg-white/5">
-            {movie.posterUrl ? (
+            {movie.posterUrl && !broken ? (
               <img
                 src={movie.posterUrl}
                 alt=""
                 loading="lazy"
                 onLoad={() => setLoaded(true)}
+                onError={() => setBroken(true)}
                 className={cn("h-full w-full object-cover", loaded && "img-fade")}
               />
             ) : (
@@ -133,7 +139,11 @@ export function PosterCard({
             )}
           </div>
         </button>
-        {isRecentlyAdded(movie.dateCreated) ? (
+        {tag ? (
+          <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+            {tag}
+          </span>
+        ) : isRecentlyAdded(movie.dateCreated) ? (
           <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-on-accent shadow-[0_2px_8px_rgb(0_0_0_/_0.5)]">
             {t("newBadge")}
           </span>
