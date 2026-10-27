@@ -74,6 +74,7 @@ const CODES: Record<string, MessageKey> = {
   listGone: "errListGone",
   listItemNoKey: "errListItemNoKey",
   listFull: "errListFull",
+  personNotFound: "errPersonNotFound",
 };
 
 /**

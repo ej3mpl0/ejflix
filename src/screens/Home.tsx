@@ -9,6 +9,7 @@ import { Discover } from "./Discover";
 import { LiveTv } from "./LiveTv";
 import { DetailsPage } from "./DetailsPage";
 import { ExternalDetailsPage } from "./ExternalDetailsPage";
+import { PersonPage } from "./PersonPage";
 import { StreamPicker } from "../components/StreamPicker";
 import { resumeToMovie } from "../lib/addons";
 import { api } from "../lib/api";
@@ -18,6 +19,7 @@ import {
   type IptvSource,
   type Library,
   type Movie,
+  type PersonRef,
   type SavedServer,
   type Session,
 } from "../lib/types";
@@ -27,7 +29,7 @@ import { errorText } from "../lib/errors";
 import { useSettings } from "../lib/settings-context";
 import { useUserData } from "../lib/userdata-context";
 import { useBackNavigation } from "../lib/use-back";
-import { routeFor, type DetailsRoute } from "../lib/view-stack";
+import { routeFor, routeForPerson, type DetailsRoute } from "../lib/view-stack";
 import { mixFeatured, useAddonFeatured } from "../hooks/useAddonFeatured";
 import { EmptyState } from "../components/EmptyState";
 import { SeeAllContext, type SeeAllRequest } from "../lib/see-all-context";
@@ -392,6 +394,16 @@ export function Home({
     });
   };
 
+  /** A name in a cast or a director: their page goes on top like a title's. */
+  const openPerson = (person: PersonRef, origin: { x: number; y: number } | null) => {
+    const route = routeForPerson(person, origin);
+    setStack((current) => {
+      const topRoute = current[current.length - 1];
+      if (topRoute && topRoute.id === route.id && !topRoute.leaving) return current;
+      return [...current, route];
+    });
+  };
+
   const popDetails = () => {
     // A second back while the top page is still leaving pops the one under it too.
     let popped: number | null = null;
@@ -702,7 +714,22 @@ export function Home({
         />
       ) : null}
       {stack.map((route, i) =>
-        route.seed?.external ? (
+        route.person ? (
+          <PersonPage
+            key={route.key}
+            route={route}
+            top={i === topIndex && !picker}
+            hasServer={hasServer}
+            onScrolled={reportScroll(String(route.key))}
+            onBack={popDetails}
+            onOpen={openDetails}
+            onPlay={play}
+            onSearch={(query) => {
+              setSearch(query);
+              openSearch();
+            }}
+          />
+        ) : route.seed?.external ? (
           <ExternalDetailsPage
             key={route.key}
             route={route}
@@ -711,6 +738,7 @@ export function Home({
             onScrolled={reportScroll(String(route.key))}
             onBack={popDetails}
             onOpen={openDetails}
+            onPerson={openPerson}
             onPlay={play}
           />
         ) : (
@@ -722,6 +750,7 @@ export function Home({
             onScrolled={reportScroll(String(route.key))}
             onBack={popDetails}
             onPush={openDetails}
+            onPerson={openPerson}
             onPlay={play}
             onOnline={(movie) => setPicker(movie)}
           />

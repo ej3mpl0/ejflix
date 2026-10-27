@@ -112,6 +112,51 @@ export type Person = {
   imageUrl: string | null;
 };
 
+/** Someone in a cast as it was clicked: enough to paint their page while it loads. */
+export type PersonRef = {
+  name: string;
+  photo: string | null;
+  /** The character they played, or their job ("Director"). */
+  role: string | null;
+  /** Jellyfin person id, when the name came from the server. */
+  jellyfinId: string | null;
+  /** IMDb id of the title it was clicked in: tells two people with one name apart. */
+  fromImdb: string | null;
+  fromTitle: string | null;
+};
+
+/** A film or series someone acted in or directed (Wikidata). */
+export type PersonCredit = {
+  imdb: string;
+  type: "movie" | "series";
+  title: string;
+  /** First release, ISO date. */
+  released: string | null;
+  year: number | null;
+  /** How many Wikipedias write about it: how well known it is. */
+  fame: number;
+  acted: boolean;
+  directed: boolean;
+};
+
+/** Who someone is and what they made (Wikidata and Wikipedia). */
+export type PersonProfile = {
+  id: string;
+  description: string | null;
+  /** The lead of their Wikipedia article, one paragraph per line. */
+  bio: string | null;
+  wikiUrl: string | null;
+  imdb: string | null;
+  photo: string | null;
+  gender: "female" | "male" | null;
+  /** ISO dates. */
+  born: string | null;
+  died: string | null;
+  birthPlace: string | null;
+  /** Newest first. */
+  credits: PersonCredit[];
+};
+
 /** One playable version of an item. */
 export type MediaSourceInfo = {
   id: string;
