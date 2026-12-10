@@ -49,8 +49,8 @@ function Tab({
       data-tab={active ? "active" : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "inline-flex h-[64px] items-center px-1 text-[15px] transition-colors duration-150 hover:text-text",
-        active ? "font-semibold text-text" : "font-medium text-text/62",
+        "inline-flex h-[64px] items-center px-1 text-[14px] font-medium tracking-normal transition-colors duration-150 hover:text-white",
+        active ? "text-white" : "text-white/60",
         className,
       )}
       onClick={() => onView(id)}
@@ -58,7 +58,7 @@ function Tab({
       {label}
       {badge > 0 ? (
         <span
-          className="ml-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[10.5px] font-bold text-on-accent tabular"
+          className="ml-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[11px] font-bold text-on-accent tabular"
           aria-label={String(badge)}
         >
           {badge > 9 ? "9+" : badge}
@@ -311,12 +311,20 @@ export function GlassHeader({
               onClick={onBack}
               aria-label={t("back")}
               title={t("back")}
-              className="icon-hit grid h-9 w-9 place-items-center rounded-full bg-white/8 text-text hover:bg-white/14"
+              className="btn-press grid h-10 w-10 place-items-center rounded-full bg-white/8 text-text hover:bg-white/14"
             >
-              <ArrowLeft size={18} />
+              <ArrowLeft size={20} strokeWidth={1.75} />
             </button>
           </div>
-          <Logo />
+          <button
+            type="button"
+            onClick={() => onView("home")}
+            aria-label={t("home")}
+            title={t("home")}
+            className="btn-press -mx-1 inline-flex h-10 items-center rounded-lg px-1 opacity-95 hover:opacity-100"
+          >
+            <Logo />
+          </button>
         </div>
         {/* Invisible copy of every tab, only to measure how many fit. */}
         <div ref={measureRef} aria-hidden className="pointer-events-none invisible absolute top-0 left-0 flex h-0 overflow-hidden">
@@ -324,7 +332,7 @@ export function GlassHeader({
             <span
               key={entry.id}
               className={cn(
-                "shrink-0 px-1 text-[15px] font-semibold whitespace-nowrap",
+                "shrink-0 px-1 text-[14px] font-medium tracking-normal whitespace-nowrap",
                 entry.library && "max-w-[180px] truncate",
               )}
             >
@@ -343,9 +351,9 @@ export function GlassHeader({
                   aria-label={`${t("removeLibrary")}: ${entry.label}`}
                   title={t("removeLibrary")}
                   onClick={() => onRemoveLibrary(entry.library!.id)}
-                  className="ml-1 hidden h-5 w-5 place-items-center rounded-full text-white/50 hover:bg-white/10 hover:text-white group-hover/tab:grid group-focus-within/tab:grid"
+                  className="btn-press relative ml-1 hidden h-6 w-6 place-items-center rounded-full text-white/50 hover:bg-white/10 hover:text-white group-hover/tab:grid group-focus-within/tab:grid after:absolute after:top-1/2 after:left-1/2 after:h-10 after:w-8 after:-translate-x-1/2 after:-translate-y-1/2"
                 >
-                  <X size={12} />
+                  <X size={14} strokeWidth={1.75} />
                 </button>
               </div>
             ) : (
@@ -361,48 +369,51 @@ export function GlassHeader({
                 aria-expanded={moreOpen}
                 onClick={() => setMoreOpen((v) => !v)}
                 className={cn(
-                  "inline-flex h-[64px] items-center gap-1 px-1 text-[15px] transition-colors duration-150 hover:text-text",
-                  foldedActive ? "font-semibold text-text" : "font-medium text-text/62",
+                  "inline-flex h-[64px] items-center gap-1 px-1 text-[14px] font-medium tracking-normal transition-colors duration-150 hover:text-white",
+                  foldedActive ? "text-white" : "text-white/60",
                 )}
               >
                 {foldedActive ? folded.find((entry) => entry.id === view)?.label : t("moreTabs")}
-                <ChevronDown size={14} className={cn("transition-transform duration-150", moreOpen && "rotate-180")} />
+                <ChevronDown size={14} strokeWidth={1.75} className={cn("transition-transform duration-150", moreOpen && "rotate-180")} />
               </button>
-              {moreOpen ? (
-                <div
-                  role="menu"
-                  className="modal-enter absolute top-[52px] left-0 w-56 rounded-2xl bg-panel/95 p-2 shadow-[0_16px_40px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(255_255_255_/_0.08)] backdrop-blur-md"
-                >
-                  {folded.map((entry) => (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      role="menuitem"
-                      aria-current={entry.id === view ? "page" : undefined}
-                      onClick={() => {
-                        setMoreOpen(false);
-                        onView(entry.id);
-                      }}
-                      className={cn(
-                        "flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm hover:bg-white/5",
-                        entry.id === view ? "font-semibold text-accent" : "text-text",
-                      )}
-                    >
-                      <span className="truncate">{entry.label}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
+              <div
+                role="menu"
+                inert={!moreOpen}
+                className={cn(
+                  "absolute top-[52px] left-0 w-56 origin-top-left rounded-2xl bg-panel/95 p-2 shadow-[0_16px_40px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(255_255_255_/_0.08)] backdrop-blur-md transition-[opacity,transform] duration-150 ease-out",
+                  moreOpen ? "pointer-events-auto translate-y-0 scale-100 opacity-100" : "pointer-events-none -translate-y-1.5 scale-[0.98] opacity-0",
+                )}
+              >
+                {folded.map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    role="menuitem"
+                    aria-current={entry.id === view ? "page" : undefined}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      onView(entry.id);
+                    }}
+                    className={cn(
+                      "flex min-h-10 w-full items-center rounded-lg px-3 text-left text-[14px] font-medium tracking-normal hover:bg-white/5",
+                      entry.id === view ? "text-white" : "text-white/60 hover:text-white",
+                    )}
+                  >
+                    <span className="truncate">{entry.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           ) : null}
           {indicator ? (
             <span
-              ref={indicatorRef}
               aria-hidden
-              // The dot over the j of the wordmark, over the tab you are on.
-              className="pointer-events-none absolute top-[13px] h-1.5 w-1.5 rounded-full bg-live transition-[left] duration-[var(--duration-slow)] ease-std"
-              style={{ left: indicator.left + indicator.width / 2 - 3 }}
-            />
+              // Outer tracks position via GPU translateX; inner dot runs the squash pulse.
+              className="pointer-events-none absolute top-[13px] left-0 transition-transform duration-[var(--duration-slow)] ease-std"
+              style={{ transform: `translateX(${indicator.left + indicator.width / 2 - 3}px)` }}
+            >
+              <span ref={indicatorRef} className="block h-1.5 w-1.5 rounded-full bg-live" />
+            </span>
           ) : null}
         </nav>
       </div>
@@ -417,13 +428,15 @@ export function GlassHeader({
           // (typing opens it through onSearch).
           onPointerDown={onSearchFocus}
           className={cn(
-            "flex h-9 cursor-text items-center overflow-hidden gap-2 rounded-pill border bg-white/8 pl-3.5 transition-[border-color,background-color,width] duration-200 ease-std",
-            search ? "w-[220px]" : "w-9 lg:w-[220px]",
+            "flex h-10 cursor-text items-center overflow-hidden gap-2 rounded-pill bg-white/8 pl-3 transition-[box-shadow,background-color,width] duration-200 ease-std",
+            search ? "w-[220px]" : "w-10 lg:w-[220px]",
             "focus-within:w-[min(260px,40vw)] focus-within:bg-white/10",
-            view === "search" && search ? "border-accent/60" : "border-white/10 focus-within:border-accent/60",
+            view === "search" && search
+              ? "shadow-[0_0_0_1px_rgb(246_243_242_/_0.6)]"
+              : "shadow-[0_0_0_1px_rgb(255_255_255_/_0.1)] focus-within:shadow-[0_0_0_1px_rgb(246_243_242_/_0.6)]",
           )}
         >
-          <Search size={15} className="shrink-0 text-dim" aria-hidden />
+          <Search size={16} strokeWidth={1.75} className="shrink-0 text-dim" aria-hidden />
           <input
             ref={searchRef}
             value={search}
@@ -432,7 +445,7 @@ export function GlassHeader({
             placeholder={t("search")}
             title={`${t("search")} ( / )`}
             aria-label={t("search")}
-            // The app-wide focus ring is a hard outline: on a pill field the border does the job.
+            // The app-wide focus ring is a hard outline: on a pill field the ring does the job.
             className="field-own-focus h-full min-w-0 flex-1 bg-transparent text-[14px] text-text outline-none placeholder:text-dim"
           />
           <button
@@ -440,57 +453,61 @@ export function GlassHeader({
             aria-label={t("clearSearch")}
             onClick={() => onSearch("")}
             className={cn(
-              "mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-dim hover:bg-white/10 hover:text-text",
+              "btn-press mr-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full text-dim hover:bg-white/10 hover:text-text",
               !search && "invisible",
             )}
           >
-            <X size={14} />
+            <X size={16} strokeWidth={1.75} />
           </button>
         </form>
         <div className="relative ml-1" ref={menuRef}>
           <button
             type="button"
-            className="grid h-10 w-10 place-items-center rounded-full"
+            className="btn-press grid h-10 w-10 place-items-center rounded-full"
             onClick={() => setMenu((v) => !v)}
             aria-label={t("account")}
             aria-expanded={menu}
           >
             <Avatar src={avatarUrl} name={userName} size={32} />
           </button>
-          {menu ? (
-            <div className="modal-enter absolute top-11 right-0 w-56 rounded-2xl bg-panel/95 p-2 shadow-[0_16px_40px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(255_255_255_/_0.08)] backdrop-blur-md">
-              <p className="truncate px-3 py-2 text-[13px] text-muted">{userName}</p>
+          <div
+            inert={!menu}
+            className={cn(
+              "absolute top-11 right-0 w-56 origin-top-right rounded-2xl bg-panel/95 p-2 shadow-[0_16px_40px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(255_255_255_/_0.08)] backdrop-blur-md transition-[opacity,transform] duration-150 ease-out",
+              menu ? "pointer-events-auto translate-y-0 scale-100 opacity-100" : "pointer-events-none -translate-y-1.5 scale-[0.98] opacity-0",
+            )}
+          >
+            <p className="truncate px-3 py-2 text-[13px] text-muted">{userName}</p>
+            <button
+              type="button"
+              className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-white/5"
+              onClick={() => {
+                setMenu(false);
+                onView("settings");
+              }}
+            >
+              <SettingsIcon size={16} strokeWidth={1.75} />
+              {t("settings")}
+            </button>
+            <button
+              type="button"
+              className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-white/5"
+              onClick={onSwitchProfile}
+            >
+              <Users size={16} strokeWidth={1.75} />
+              {t("switchProfile")}
+            </button>
+            {mode === "jellyfin" ? (
               <button
                 type="button"
-                className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-white/5"
-                onClick={() => {
-                  setMenu(false);
-                  onView("settings");
-                }}
+                className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-white/5"
+                onClick={onLogout}
               >
-                <SettingsIcon size={14} />
-                {t("settings")}
+                <LogOut size={16} strokeWidth={1.75} />
+                {t("signOut")}
               </button>
-              <button
-                type="button"
-                className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-white/5"
-                onClick={onSwitchProfile}
-              >
-                <Users size={14} />
-                {t("switchProfile")}
-              </button>
-              {mode === "jellyfin" ? (
-                <button
-                  type="button"
-                  className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-white/5"
-                  onClick={onLogout}
-                >
-                  <LogOut size={14} />
-                  {t("signOut")}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
         <WindowControls />
       </div>

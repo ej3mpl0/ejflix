@@ -769,8 +769,7 @@ async fn restore_linked_session(app: &tauri::AppHandle, state: &AppState, profil
     let Ok(Some(session)) = load_session_at(app, &key) else {
         return;
     };
-    state.jellyfin.set_session(Some(session)).await;
-    match state.jellyfin.validate().await {
+    match state.jellyfin.validate_session(session).await {
         Ok(valid) => {
             let _ = save_session_at(app, &key, &valid);
             let _ = save_server(app, &valid.server_url, "");
@@ -866,8 +865,7 @@ async fn session_restore(app: tauri::AppHandle, state: State<'_, AppState>) -> R
     let Some(session) = load_session(&app)? else {
         return Ok(None);
     };
-    state.jellyfin.set_session(Some(session.clone())).await;
-    match state.jellyfin.validate().await {
+    match state.jellyfin.validate_session(session).await {
         Ok(valid) => {
             persist_session_bundle(
                 &app,
@@ -2217,7 +2215,7 @@ async fn addons_list(app: tauri::AppHandle, state: State<'_, AppState>) -> Resul
 #[tauri::command]
 async fn addon_add(app: tauri::AppHandle, state: State<'_, AppState>, url: String) -> Result<AddonInfo, String> {
     let url = addons::normalize_manifest_url(&url)?;
-    let info = state.addons.manifest(&url, false).await?;
+    let info = state.addons.manifest_fresh(&url, false).await?;
     let uid = settings_user(&app, &state)
         .await
         .ok_or_else(|| crate::errors::code("noSession"))?;
@@ -2310,11 +2308,9 @@ async fn addon_catalog(
 ) -> Result<Vec<AddonMeta>, String> {
     let url = addons::normalize_manifest_url(&args.addon_url)?;
     let known = addon_urls(&app, &state).await;
-    let builtin = known.iter().find(|(u, _)| u == &url).map(|(_, b)| *b);
-    let Some(builtin) = builtin else {
+    if !known.iter().any(|(u, _)| u == &url) {
         return Err("Addon no configurado".into());
-    };
-    let info = state.addons.manifest(&url, builtin).await?;
+    }
     let mut extra = Vec::new();
     if let Some(search) = args.search.filter(|s| !s.trim().is_empty()) {
         extra.push(("search".to_string(), search.trim().to_string()));
@@ -2325,7 +2321,7 @@ async fn addon_catalog(
     if let Some(skip) = args.skip.filter(|s| *s > 0) {
         extra.push(("skip".to_string(), skip.to_string()));
     }
-    state.addons.catalog(&info, &args.kind, &args.id, &extra).await
+    state.addons.catalog_url(&url, &args.kind, &args.id, &extra).await
 }
 
 #[tauri::command]

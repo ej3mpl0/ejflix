@@ -1,4 +1,6 @@
 import type {
+  AddonCatalog,
+  AddonInfo,
   AddonMeta,
   AddonMetaFull,
   AddonStream,
@@ -102,10 +104,17 @@ function canonicalId(meta: AddonMeta): string {
   return meta.imdb && !meta.id.startsWith("tt") ? meta.imdb : meta.id;
 }
 
+/** Stremio Metahub clearlogo URL for an IMDb id (used when a catalog omits `logo`). */
+export function metahubLogoUrl(imdb: string | null | undefined): string | null {
+  const id = imdb?.trim();
+  return id && /^tt\d+$/.test(id) ? `https://images.metahub.space/logo/medium/${id}/img` : null;
+}
+
 /** Catalog entry → poster card item. Series open their details; movies pick a stream. */
 export function metaToMovie(meta: AddonMeta): Movie {
   const type = kindOf(meta.type);
   const id = canonicalId(meta);
+  const imdb = meta.imdb ?? (meta.id.startsWith("tt") ? meta.id : null);
   const base = emptyMovie(externalId(id), type === "series" ? "Series" : "Movie", meta.name);
   return {
     ...base,
@@ -113,7 +122,7 @@ export function metaToMovie(meta: AddonMeta): Movie {
       type,
       metaId: meta.id,
       videoId: id,
-      imdb: meta.imdb,
+      imdb,
       season: null,
       episode: null,
     },
@@ -125,7 +134,7 @@ export function metaToMovie(meta: AddonMeta): Movie {
     genres: meta.genres,
     posterUrl: meta.poster,
     backdropUrl: meta.background ?? meta.poster,
-    logoUrl: meta.logo,
+    logoUrl: meta.logo ?? metahubLogoUrl(imdb),
   };
 }
 
@@ -565,4 +574,55 @@ export function streamView(stream: AddonStream): StreamView {
     chips,
     parsed: Boolean(meta.release || meta.languages.length || meta.quality.length || audio),
   };
+}
+
+export const CINEMETA_URL = "https://v3-cinemeta.strem.io/manifest.json";
+
+/** Built-in Cinemeta searchable catalogs, known up front so search never waits for manifests. */
+export const CINEMETA_SEARCH_CATALOGS: AddonCatalog[] = [
+  {
+    addonUrl: CINEMETA_URL,
+    addonName: "Cinemeta",
+    type: "movie",
+    id: "top",
+    name: "Popular",
+    searchable: true,
+    requiresExtra: false,
+    genres: [],
+  },
+  {
+    addonUrl: CINEMETA_URL,
+    addonName: "Cinemeta",
+    type: "series",
+    id: "top",
+    name: "Popular",
+    searchable: true,
+    requiresExtra: false,
+    genres: [],
+  },
+];
+
+/**
+ * Picks up to `max` searchable movie/series catalogs across addons.
+ * Cinemeta leads when enabled (fast edge CDN with multi-language AKA & popularity ranking),
+ * followed by at most one movie and one series catalog per user addon so no single slow
+ * multi-catalog addon can flood search.
+ */
+export function pickSearchCatalogs(addons: AddonInfo[], max: number): AddonCatalog[] {
+  const perAddon = (addon: AddonInfo): AddonCatalog[] => {
+    const picked: AddonCatalog[] = [];
+    for (const kind of ["movie", "series"] as const) {
+      const cat = addon.catalogs.find((c) => c.searchable && c.type === kind);
+      if (cat) picked.push(cat);
+    }
+    return picked;
+  };
+  const builtin: AddonCatalog[] = [];
+  const user: AddonCatalog[] = [];
+  for (const addon of addons) {
+    const list = perAddon(addon);
+    if (addon.builtin) builtin.push(...list);
+    else user.push(...list);
+  }
+  return [...builtin, ...user].slice(0, max);
 }

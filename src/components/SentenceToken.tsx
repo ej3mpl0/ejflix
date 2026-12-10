@@ -94,13 +94,13 @@ export function SentenceToken<T extends string>({
         <span
           ref={pop}
           style={{ left: shift }}
-          className="modal-enter absolute top-[calc(100%+10px)] left-0 z-30 flex w-[min(520px,calc(100vw-48px))] flex-col rounded-card bg-panel p-3 font-sans text-[14px] leading-normal tracking-normal shadow-[0_24px_60px_rgb(0_0_0_/_0.6)]"
+          className="modal-enter absolute top-[calc(100%+10px)] left-0 z-30 flex w-[min(520px,calc(100vw-48px))] flex-col rounded-2xl bg-panel p-3 font-sans text-[14px] leading-normal tracking-normal shadow-[0_24px_60px_rgb(0_0_0_/_0.6),0_0_0_1px_rgb(255_255_255_/_0.08)]"
           // The wheel scrolls this list, not the page behind it.
           onWheel={(e) => e.stopPropagation()}
         >
           {searchable ? (
             <span className="relative mb-2.5 flex shrink-0 items-center">
-              <Search size={15} className="pointer-events-none absolute left-3 text-dim" aria-hidden />
+              <Search size={16} strokeWidth={1.75} className="pointer-events-none absolute left-3.5 text-dim" aria-hidden />
               <input
                 ref={search}
                 value={query}
@@ -140,7 +140,8 @@ export function SentenceToken<T extends string>({
                       onClose();
                     }}
                     className={cn(
-                      "inline-flex h-9 items-center justify-center rounded-pill px-3.5 font-medium whitespace-nowrap transition-colors duration-150",
+                      "btn-press relative inline-flex h-9 items-center justify-center rounded-pill px-3.5 font-medium whitespace-nowrap before:content-[''] before:absolute before:-inset-y-0.5 before:inset-x-0",
+                      columns && "tabular",
                       on ? "bg-accent font-semibold text-on-accent" : "bg-line text-text hover:bg-white/16",
                     )}
                   >
@@ -149,7 +150,7 @@ export function SentenceToken<T extends string>({
                 );
               })
             ) : (
-              <span className="px-1 py-2 text-[13.5px] text-muted">{t("noResults")}</span>
+              <span className="px-1 py-2 text-[13px] text-muted">{t("noResults")}</span>
             )}
           </span>
         </span>

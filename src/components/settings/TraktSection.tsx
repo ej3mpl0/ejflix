@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Copy, Download, ExternalLink, KeyRound, LoaderCircle, LogOut, Link2 } from "lucide-react";
+import { Download, ExternalLink, KeyRound, LoaderCircle, LogOut, Link2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/format";
 import { useI18n } from "../../lib/locale-context";
@@ -7,16 +7,12 @@ import { errorText } from "../../lib/errors";
 import type { TraktDeviceCode, TraktStatus } from "../../lib/types";
 import { fieldClass as field, labelClass } from "../../lib/ui";
 import { ConfirmButton } from "../ConfirmButton";
-import { SettingsRow, SettingsSection } from "./SettingsSection";
+import { Pill } from "../Pill";
+import { CopySwapIcon, SettingsRow, SettingsSection } from "./SettingsSection";
 import { Toggle } from "./Toggle";
 
 const APPS_URL = "https://trakt.tv/oauth/applications";
 const REDIRECT_URI = "urn:ietf:wg:oauth:2.0:oob";
-
-const tonal =
-  "btn-press inline-flex h-11 items-center gap-2 rounded-btn bg-white/12 px-5 text-[14px] font-semibold hover:bg-white/18 disabled:opacity-60";
-const primary =
-  "btn-press inline-flex h-11 items-center gap-2 rounded-btn bg-accent px-5 text-[14px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60";
 
 /**
  * Settings › Trakt: the user's own API application, the device sign-in (a code typed
@@ -30,8 +26,10 @@ export function TraktSection({ onToast }: { onToast: (message: string) => void }
   const [clientSecret, setClientSecret] = useState("");
   const [device, setDevice] = useState<TraktDeviceCode | null>(null);
   const [busy, setBusy] = useState<"app" | "connect" | "import" | null>(null);
+  const [copiedKey, setCopiedKey] = useState<"redirect" | "code" | null>(null);
   const [error, setError] = useState("");
   const polling = useRef<number | null>(null);
+  const copyTimer = useRef<number | null>(null);
   /** Bumped by every stop: a poll answered after it (cancel, unmount) must not go on. */
   const pollRun = useRef(0);
 
@@ -52,13 +50,19 @@ export function TraktSection({ onToast }: { onToast: (message: string) => void }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => stopPolling, [stopPolling]);
+  useEffect(
+    () => () => {
+      stopPolling();
+      if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
+    },
+    [stopPolling],
+  );
 
   if (!status) {
     return (
       <SettingsSection title={t("traktTitle")}>
         <div className="grid place-items-center py-8">
-          {error ? <p className="text-[13px] text-danger">{error}</p> : <LoaderCircle size={20} className="animate-spin text-dim" />}
+          {error ? <p className="text-[13px] text-danger">{error}</p> : <LoaderCircle size={20} strokeWidth={1.75} className="animate-spin text-white/45" />}
         </div>
       </SettingsSection>
     );
@@ -137,42 +141,47 @@ export function TraktSection({ onToast }: { onToast: (message: string) => void }
     }
   };
 
-  const copy = (text: string) => {
-    void navigator.clipboard?.writeText(text).then(() => onToast(t("traktCopied")));
+  const copy = (text: string, key: "redirect" | "code") => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopiedKey(key);
+      if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopiedKey(null), 1800);
+      onToast(t("traktCopied"));
+    });
   };
 
   return (
     <SettingsSection title={t("traktTitle")} description={t("traktHint")}>
       {!configured || editingApp ? (
         <form
-          className="space-y-4 py-4"
+          className="space-y-4 px-5 py-4"
           onSubmit={(e) => {
             e.preventDefault();
             void saveApp();
           }}
         >
-          <ol className="list-decimal space-y-1.5 pl-5 text-[13px] text-muted">
+          <ol className="list-decimal space-y-2 pl-5 text-[13px] leading-[1.5] text-white/65">
             <li>
               {t("traktStepCreate")}{" "}
               <button
                 type="button"
                 onClick={() => void api.traktOpen(APPS_URL)}
-                className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+                className="inline-flex items-center gap-1 font-medium text-white underline-offset-2 hover:underline"
               >
                 trakt.tv/oauth/applications
-                <ExternalLink size={12} />
+                <ExternalLink size={12} strokeWidth={1.75} />
               </button>
             </li>
             <li>
               {t("traktStepRedirect")}{" "}
               <button
                 type="button"
-                onClick={() => copy(REDIRECT_URI)}
-                className="inline-flex items-center gap-1 rounded bg-white/8 px-1.5 font-mono text-[12px] text-text hover:bg-white/12"
+                onClick={() => copy(REDIRECT_URI, "redirect")}
+                className="btn-press inline-flex items-center gap-1.5 rounded-md bg-white/[0.07] px-2 py-0.5 font-mono text-[12px] text-white/90 shadow-[inset_0_0_0_1px_rgb(255_255_255_/_0.08)] hover:bg-white/[0.12]"
                 aria-label={t("traktCopyRedirect")}
               >
                 {REDIRECT_URI}
-                <Copy size={11} />
+                <CopySwapIcon copied={copiedKey === "redirect"} size={12} />
               </button>
             </li>
             <li>{t("traktStepPaste")}</li>
@@ -201,86 +210,98 @@ export function TraktSection({ onToast }: { onToast: (message: string) => void }
             </label>
           </div>
           {error ? <p className="text-[13px] text-danger">{error}</p> : null}
-          <div className="flex flex-wrap gap-3">
-            <button
+          <div className="flex flex-wrap gap-2.5">
+            <Pill
               type="submit"
+              variant="primary"
               disabled={busy != null || !clientId || (!clientSecret && !status.hasSecret)}
-              className={primary}
+              icon={busy === "app" ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <KeyRound size={16} strokeWidth={1.75} />}
             >
-              {busy === "app" ? <LoaderCircle size={16} className="animate-spin" /> : <KeyRound size={16} />}
               {t("save")}
-            </button>
+            </Pill>
             {configured ? (
-              <button type="button" onClick={() => setEditingApp(false)} className={tonal}>
+              <Pill variant="tonal" onClick={() => setEditingApp(false)}>
                 {t("cancel")}
-              </button>
+              </Pill>
             ) : null}
           </div>
         </form>
       ) : !status.connected ? (
-        <div className="space-y-4 py-4">
+        <div className="space-y-4 px-5 py-4">
           {device ? (
-            <div className="rounded-btn bg-white/4 p-5 text-center">
-              <p className="text-[13px] text-muted">{t("traktEnterCode")}</p>
+            <div className="rounded-xl bg-white/[0.04] p-5 text-center shadow-[inset_0_0_0_1px_rgb(255_255_255_/_0.06)]">
+              <p className="text-[13px] text-white/65">{t("traktEnterCode")}</p>
               <button
                 type="button"
-                onClick={() => copy(device.userCode)}
-                className="mt-2 inline-flex items-center gap-2 rounded-btn px-3 py-1 font-mono text-[30px] font-semibold tracking-[0.2em] hover:bg-white/6"
+                onClick={() => copy(device.userCode, "code")}
+                className="btn-press tabular mt-2 inline-flex items-center gap-2.5 rounded-xl px-4 py-1.5 font-mono text-[30px] font-semibold tracking-[0.2em] text-white hover:bg-white/[0.06]"
                 aria-label={t("traktCopyCode")}
               >
                 {device.userCode}
-                <Copy size={16} className="text-dim" />
+                <CopySwapIcon copied={copiedKey === "code"} size={18} />
               </button>
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-3">
-                <button type="button" onClick={() => void api.traktOpen(device.verificationUrl)} className={tonal}>
-                  <ExternalLink size={16} />
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                <Pill
+                  variant="tonal"
+                  icon={<ExternalLink size={16} strokeWidth={1.75} />}
+                  onClick={() => void api.traktOpen(device.verificationUrl)}
+                >
                   {device.verificationUrl.replace(/^https:\/\//, "")}
-                </button>
-                <button
-                  type="button"
+                </Pill>
+                <Pill
+                  variant="ghost"
                   onClick={() => {
                     stopPolling();
                     setDevice(null);
                   }}
-                  className={tonal}
                 >
                   {t("cancel")}
-                </button>
+                </Pill>
               </div>
-              <p className="mt-4 inline-flex items-center gap-2 text-[12px] text-dim">
-                <LoaderCircle size={13} className="animate-spin" />
+              <p className="mt-4 inline-flex items-center gap-2 text-[12px] text-white/50">
+                <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" />
                 {t("traktWaiting")}
               </p>
             </div>
           ) : (
-            <div className="flex flex-wrap gap-3">
-              <button type="button" disabled={busy != null} onClick={() => void connect()} className={primary}>
-                {busy === "connect" ? <LoaderCircle size={16} className="animate-spin" /> : <Link2 size={16} />}
+            <div className="flex flex-wrap gap-2.5">
+              <Pill
+                variant="primary"
+                disabled={busy != null}
+                icon={busy === "connect" ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <Link2 size={16} strokeWidth={1.75} />}
+                onClick={() => void connect()}
+              >
                 {t("traktConnect")}
-              </button>
-              <button type="button" onClick={() => setEditingApp(true)} className={tonal}>
-                <KeyRound size={16} />
+              </Pill>
+              <Pill variant="tonal" icon={<KeyRound size={16} strokeWidth={1.75} />} onClick={() => setEditingApp(true)}>
                 {t("traktChangeApp")}
-              </button>
+              </Pill>
             </div>
           )}
           {error ? <p className="text-[13px] text-danger">{error}</p> : null}
         </div>
       ) : (
         <>
-          <div className="py-3">
-            <p className="text-[14px] font-medium">{t("traktSignedInAs", { name: status.username || "Trakt" })}</p>
-            <p className="mt-0.5 text-[12px] text-dim">
+          <div className="px-5 py-4">
+            <p className="flex items-center gap-2 text-[14.5px] font-medium tracking-[-0.01em] text-white/92">
+              <span>{t("traktSignedInAs", { name: status.username || "Trakt" })}</span>
+              <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-success" />
+            </p>
+            <p className="tabular mt-0.5 text-[12.5px] text-white/50">
               {status.lastImportMs
                 ? t("traktLastImport", { date: new Date(status.lastImportMs).toLocaleString(locale) })
                 : t("traktNeverImported")}
             </p>
           </div>
           <SettingsRow label={t("traktImport")} hint={t("traktImportHint")}>
-            <button type="button" disabled={busy != null} onClick={() => void runImport()} className={tonal}>
-              {busy === "import" ? <LoaderCircle size={16} className="animate-spin" /> : <Download size={16} />}
+            <Pill
+              variant="tonal"
+              disabled={busy != null}
+              icon={busy === "import" ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <Download size={16} strokeWidth={1.75} />}
+              onClick={() => void runImport()}
+            >
               {busy === "import" ? t("traktImporting") : t("traktImportNow")}
-            </button>
+            </Pill>
           </SettingsRow>
           <SettingsRow label={t("traktSyncBack")} hint={t("traktSyncBackHint")}>
             <Toggle
@@ -289,8 +310,8 @@ export function TraktSection({ onToast }: { onToast: (message: string) => void }
               label={t("traktSyncBack")}
             />
           </SettingsRow>
-          {error ? <p className="py-3 text-[13px] text-danger">{error}</p> : null}
-          <div className="flex flex-wrap gap-3 py-4">
+          {error ? <p className="px-5 py-3 text-[13px] text-danger">{error}</p> : null}
+          <div className="flex flex-wrap gap-2.5 px-5 py-4">
             <ConfirmButton
               confirmLabel={t("traktDisconnect")}
               onConfirm={async () => {
@@ -301,10 +322,9 @@ export function TraktSection({ onToast }: { onToast: (message: string) => void }
                 }
               }}
               trigger={(ask) => (
-                <button type="button" onClick={ask} className={tonal}>
-                  <LogOut size={16} />
+                <Pill variant="tonal" icon={<LogOut size={16} strokeWidth={1.75} />} onClick={ask}>
                   {t("traktDisconnect")}
-                </button>
+                </Pill>
               )}
             />
           </div>

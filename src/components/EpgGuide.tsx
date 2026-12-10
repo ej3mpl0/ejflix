@@ -52,7 +52,7 @@ const EpgChannelRow = memo(function EpgChannelRow({
       <button
         type="button"
         onClick={() => onPlay(channel)}
-        className="sticky left-0 z-10 flex shrink-0 items-center gap-3 bg-base px-3 text-left hover:bg-surface"
+        className="sticky left-0 z-10 flex shrink-0 items-center gap-3 bg-base px-3 text-left transition-colors duration-150 hover:bg-surface"
         style={{ width: NAME_W }}
         title={
           (channel.catchupDays ?? 0) > 0
@@ -60,7 +60,7 @@ const EpgChannelRow = memo(function EpgChannelRow({
             : channel.name
         }
       >
-        <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-panel p-1">
+        <span className="img-outline grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-panel p-1">
           {channel.logo ? (
             <img src={channel.logo} alt="" loading="lazy" decoding="async" className="max-h-full max-w-full object-contain" />
           ) : (
@@ -68,7 +68,7 @@ const EpgChannelRow = memo(function EpgChannelRow({
           )}
         </span>
         <span className="min-w-0 truncate text-[14px] font-semibold">{channel.name}</span>
-        {(channel.catchupDays ?? 0) > 0 ? <History size={13} className="ml-auto shrink-0 text-dim" aria-hidden /> : null}
+        {(channel.catchupDays ?? 0) > 0 ? <History size={16} strokeWidth={1.75} className="ml-auto shrink-0 text-dim" aria-hidden /> : null}
       </button>
       <div className="relative flex-1">
         {allProgrammes && !programmes.length ? (
@@ -96,7 +96,7 @@ const EpgChannelRow = memo(function EpgChannelRow({
               onClick={() => (live ? onPlay(channel) : onOpenProgramme(channel, p))}
               title={`${startLabel}–${stopLabel} · ${p.title}${status ? ` · ${status}` : ""}${p.desc ? `\n${p.desc}` : ""}`}
               className={cn(
-                "absolute top-1.5 bottom-1.5 overflow-hidden rounded-lg px-2.5 text-left transition-colors",
+                "absolute top-1.5 bottom-1.5 overflow-hidden rounded-lg px-2.5 text-left transition-[background-color,opacity] duration-150",
                 live
                   ? "bg-panel hover:bg-line"
                   : past && !archived
@@ -106,8 +106,8 @@ const EpgChannelRow = memo(function EpgChannelRow({
               style={{ left: left + 1, width }}
             >
               <span className="flex items-center gap-1.5">
-                {archived ? <History size={12} className="shrink-0 text-accent" aria-hidden /> : null}
-                {reminded ? <Bell size={12} className="shrink-0 fill-current text-accent" aria-hidden /> : null}
+                {archived ? <History size={14} strokeWidth={1.75} className="shrink-0 text-accent" aria-hidden /> : null}
+                {reminded ? <Bell size={14} strokeWidth={1.75} className="shrink-0 fill-current text-accent" aria-hidden /> : null}
                 <span className="block truncate text-[13px] font-semibold text-text">{p.title}</span>
               </span>
               <span className="block truncate text-[11px] text-dim tabular">

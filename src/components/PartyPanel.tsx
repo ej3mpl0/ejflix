@@ -5,6 +5,7 @@ import { sendChat, sendReaction, setChatReading, usePartyChat } from "../lib/par
 import { partySelfName } from "../hooks/useParty";
 import { cn } from "../lib/format";
 import { useI18n } from "../lib/locale-context";
+import { BetaBadge } from "./PartyButton";
 import { PartyInfo } from "./PartyInfo";
 import { Pill } from "./Pill";
 
@@ -91,16 +92,17 @@ export function PartyPanel({
       onMouseEnter={() => onHoldUi(true)}
       onMouseLeave={() => onHoldUi(false)}
     >
-      <div className="flex items-center gap-3 px-5 pt-5 pb-3">
-        <PartyPopper size={18} className="shrink-0 text-accent" />
-        <p className="min-w-0 flex-1 truncate text-[16px] font-semibold">{t("partyTitle")}</p>
+      <div className="flex items-center gap-2.5 px-5 pt-5 pb-3">
+        <PartyPopper size={20} strokeWidth={1.75} className="shrink-0 text-accent" />
+        <p className="min-w-0 truncate text-[16px] font-semibold">{t("partyTitle")}</p>
+        <BetaBadge />
         <button
           type="button"
           onClick={onClose}
           aria-label={t("close")}
-          className="icon-hit grid h-9 w-9 place-items-center rounded-full text-white/70 hover:bg-white/10"
+          className="btn-press ml-auto grid h-10 w-10 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white"
         >
-          <X size={18} />
+          <X size={20} strokeWidth={1.75} />
         </button>
       </div>
       {live ? (
@@ -143,7 +145,7 @@ export function PartyPanel({
               onChange={(e) => setText(e.target.value)}
               placeholder={t("partyChatPlaceholder")}
               aria-label={t("partyChat")}
-              className="field-own-focus h-10 min-w-0 flex-1 rounded-full border border-white/12 bg-black/40 px-4 text-[13px] text-text outline-none placeholder:text-dim focus:border-accent"
+              className="field-own-focus h-10 min-w-0 flex-1 rounded-full border border-white/12 bg-black/40 px-4 text-[13px] text-text outline-none transition-[border-color] duration-150 placeholder:text-dim focus:border-accent"
             />
             <button
               type="submit"
@@ -151,7 +153,7 @@ export function PartyPanel({
               aria-label={t("partySend")}
               className="btn-press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent text-on-accent hover:bg-accent-hover disabled:opacity-50"
             >
-              <SendHorizontal size={17} />
+              <SendHorizontal size={16} strokeWidth={1.75} className="ml-0.5" />
             </button>
           </form>
         </>

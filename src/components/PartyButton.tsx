@@ -5,6 +5,20 @@ import { cn } from "../lib/format";
 import { useI18n } from "../lib/locale-context";
 import { IconPill } from "./Pill";
 
+/** Small pill badge marking Watch Party as beta across its triggers and panels. */
+export function BetaBadge({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] leading-none font-semibold tracking-[0.06em] text-white/75 uppercase shadow-[0_0_0_1px_oklch(1_0_0_/_0.12)]",
+        className,
+      )}
+    >
+      Beta
+    </span>
+  );
+}
+
 /** Header button: opens the party dialog; while in one, shows how many are in. */
 export function PartyButton({ status, onClick }: { status: PartyStatus | null; onClick: () => void }) {
   const { t } = useI18n();
@@ -14,19 +28,21 @@ export function PartyButton({ status, onClick }: { status: PartyStatus | null; o
     <button
       type="button"
       onClick={onClick}
-      aria-label={active ? `${t("partyTitle")} · ${t("partyMembers", { n: count })}` : t("partyJoinTitle")}
-      title={active ? t("partyTitle") : t("partyJoinTitle")}
+      aria-label={active ? `${t("partyTitle")} (Beta) · ${t("partyMembers", { n: count })}` : `${t("partyJoinTitle")} (Beta)`}
+      title={`${active ? t("partyTitle") : t("partyJoinTitle")} (Beta)`}
       className={cn(
-        "relative grid h-9 w-9 place-items-center rounded-full transition-colors duration-150 hover:bg-white/10",
+        "btn-press relative inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 hover:bg-white/10",
         active ? "text-accent" : "text-text/80 hover:text-text",
       )}
     >
-      <PartyPopper size={18} />
+      <PartyPopper size={16} strokeWidth={1.75} />
       {active && count > 0 ? (
-        <span className="absolute -top-0.5 -right-0.5 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-accent px-1 text-[10px] font-bold text-on-accent tabular">
+        <span className="grid h-[17px] min-w-[17px] place-items-center rounded-full bg-accent px-1 text-[10px] font-bold text-on-accent tabular">
           {count}
         </span>
-      ) : null}
+      ) : (
+        <BetaBadge />
+      )}
     </button>
   );
 }
@@ -51,6 +67,14 @@ export function WatchTogetherButton({ onPlay, disabled }: { onPlay: () => void; 
     }
   };
   return (
-    <IconPill label={t("partyWatchTogether")} icon={<PartyPopper size={18} />} disabled={disabled || busy} onClick={() => void run()} />
+    <span className="relative inline-flex">
+      <IconPill
+        label={`${t("partyWatchTogether")} (Beta)`}
+        icon={<PartyPopper size={20} strokeWidth={1.75} />}
+        disabled={disabled || busy}
+        onClick={() => void run()}
+      />
+      <BetaBadge className="pointer-events-none absolute -top-1.5 -right-2 bg-panel/95 text-[9px] text-white/85" />
+    </span>
   );
 }

@@ -4,7 +4,8 @@ import type { AddonMetaFull, Movie, PersonRef, ResumeEntry } from "../lib/types"
 import type { DetailsRoute } from "../lib/view-stack";
 import { api } from "../lib/api";
 import { cn, episodeCode, isNewlyAired } from "../lib/format";
-import { metaFullToMovie, seriesStartVideo, sortedVideos, videoToMovie } from "../lib/addons";
+import { metaFullToMovie, metahubLogoUrl, seriesStartVideo, sortedVideos, videoToMovie } from "../lib/addons";
+import { TitleLogo } from "../components/TitleLogo";
 import { useDominantColor } from "../lib/dominant-color";
 import { useBackNavigation } from "../lib/use-back";
 import { useI18n } from "../lib/locale-context";
@@ -92,8 +93,19 @@ export function ExternalDetailsPage({
     if (!ext) return;
     let alive = true;
     setError("");
-    api
-      .addonMeta(ext.type, ext.metaId)
+    const loadMeta = async () => {
+      try {
+        return await api.addonMeta(ext.type, ext.metaId);
+      } catch (err) {
+        if (isParentalBlocked(err)) throw err;
+        // If a catalog id (e.g. tmdb:...) failed, fall back to its IMDb id (Cinemeta).
+        if (ext.imdb && ext.imdb !== ext.metaId) {
+          return await api.addonMeta(ext.type, ext.imdb);
+        }
+        throw err;
+      }
+    };
+    loadMeta()
       .then((full) => {
         if (alive) setMeta(full);
       })
@@ -104,7 +116,7 @@ export function ExternalDetailsPage({
     return () => {
       alive = false;
     };
-  }, [ext?.type, ext?.metaId, reload]);
+  }, [ext?.type, ext?.metaId, ext?.imdb, reload]);
 
   useEffect(() => {
     if (!ext) return;
@@ -172,11 +184,11 @@ export function ExternalDetailsPage({
   }, [seasons, season, startVideo]);
 
   const retryBar = error ? (
-    <div className="flex flex-wrap items-center gap-4 rounded-btn bg-surface px-5 py-4">
+    <div className="card-depth flex flex-wrap items-center gap-4 rounded-card bg-surface px-5 py-4">
       <p className="min-w-0 flex-1 text-sm text-muted">
-        {t("cannotConnect")} <span className="text-dim">· {error}</span>
+        {t("cannotLoadDetails")} <span className="text-dim">· {error}</span>
       </p>
-      <Pill variant="tonal" icon={<RotateCcw size={14} />} onClick={() => setReload((n) => n + 1)}>
+      <Pill variant="tonal" icon={<RotateCcw size={16} strokeWidth={1.75} />} onClick={() => setReload((n) => n + 1)}>
         {t("retry")}
       </Pill>
     </div>
@@ -196,11 +208,11 @@ export function ExternalDetailsPage({
         ) : (
           <div className="grid h-full place-items-center px-6 text-center">
             <div>
-              <p className="mb-4 text-lg">{t("cannotConnect")}</p>
+              <p className="mb-4 text-lg">{t("cannotLoadDetails")}</p>
               {error ? <p className="mb-6 text-sm text-muted">{error}</p> : null}
               <div className="flex justify-center gap-3">
                 {ext ? (
-                  <Pill variant="primary" icon={<RotateCcw size={14} />} onClick={() => setReload((n) => n + 1)}>
+                  <Pill variant="primary" icon={<RotateCcw size={16} strokeWidth={1.75} />} onClick={() => setReload((n) => n + 1)}>
                     {t("retry")}
                   </Pill>
                 ) : null}
@@ -312,13 +324,13 @@ export function ExternalDetailsPage({
               {/* The gutter sits outside the width cap: inside it, a wide window's gutter ate the column. */}
               <div className="relative w-full px-page pt-28 pb-10">
                 <div className="max-w-[680px]">
-                  {movie.logoUrl ? (
-                    <img src={movie.logoUrl} alt={movie.name} className="enter mb-6 max-h-[110px] max-w-[60%] object-contain object-left drop-shadow-[0_4px_16px_rgb(0_0_0_/_0.5)]" />
-                  ) : (
-                    <h1 className="enter mb-3 text-[clamp(36px,5vw,64px)] leading-[1.02] font-extrabold tracking-[-0.02em] [text-wrap:balance]">
-                      {movie.name}
-                    </h1>
-                  )}
+                  <TitleLogo
+                    key={movie.id}
+                    name={movie.name}
+                    urls={[localized?.logo, movie.logoUrl, metahubLogoUrl(ext.imdb)]}
+                    imgClassName="enter mb-6 max-h-[110px] max-w-[min(420px,65%)] object-contain object-left drop-shadow-[0_4px_16px_rgb(0_0_0_/_0.5)]"
+                    headingClassName="enter mb-3 text-[clamp(36px,5vw,64px)] leading-[1.02] font-extrabold tracking-[-0.02em] [text-wrap:balance]"
+                  />
                   <MetaChips
                     movie={movie}
                     seasons={isSeries ? seasons.filter((s) => s !== 0).length : undefined}
@@ -326,9 +338,9 @@ export function ExternalDetailsPage({
                   />
                   {overview ? (
                     <div className="enter enter-d1 mb-6 max-w-[56ch]">
-                      <p className={cn("text-[15px] leading-[1.6] text-text/74", !expanded && "line-clamp-3")}>{overview}</p>
+                      <p className={cn("text-[15px] font-normal leading-[1.6] tracking-normal text-white/75", !expanded && "line-clamp-3")}>{overview}</p>
                       {overview.length > 240 ? (
-                        <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="mt-1 text-[13px] font-semibold text-text hover:underline">
+                        <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="mt-0.5 inline-flex min-h-10 items-center text-[13px] font-semibold text-text hover:underline">
                           {expanded ? t("less") : t("more")}
                         </button>
                       ) : null}
@@ -341,7 +353,7 @@ export function ExternalDetailsPage({
                       pill
                       size="lg"
                       className="btn-play"
-                      icon={<Play size={18} fill="currentColor" />}
+                      icon={<Play size={20} fill="currentColor" />}
                       disabled={!startItem}
                       onClick={() => startItem && onPlay(startItem)}
                     >
@@ -350,33 +362,33 @@ export function ExternalDetailsPage({
                     {resumes && startItem ? (
                       <IconPill
                         label={t("startOver")}
-                        icon={<RotateCcw size={18} />}
+                        icon={<RotateCcw size={20} strokeWidth={1.75} />}
                         onClick={() => onPlay({ ...startItem, playbackPositionTicks: 0 })}
                       />
                     ) : null}
                     <WatchTogetherButton onPlay={() => startItem && onPlay(startItem)} disabled={!startItem} />
                     <FavoriteButton movie={movie} variant="round" />
-                    <IconPill label={t("listsButton")} icon={<ListPlus size={19} />} onClick={() => openPicker(movie)} />
+                    <IconPill label={t("listsButton")} icon={<ListPlus size={20} strokeWidth={1.75} />} onClick={() => openPicker(movie)} />
                     <WatchedButton movie={movie} variant="round" />
                     {isSeries && meta && firstVideo ? (
                       <>
                         <IconPill
                           label={t("playAll")}
                           title={`${t("playAll")}: ${t("playAllHint")}`}
-                          icon={<ListVideo size={19} />}
+                          icon={<ListVideo size={20} strokeWidth={1.75} />}
                           onClick={() => onPlay(withPosition(videoToMovie(meta, firstVideo)))}
                         />
                         <IconPill
                           label={t("shuffle")}
                           title={`${t("shuffle")}: ${t("shuffleHint")}`}
-                          icon={<Shuffle size={18} />}
+                          icon={<Shuffle size={20} strokeWidth={1.75} />}
                           disabled={shuffling}
                           onClick={shuffle}
                         />
                       </>
                     ) : null}
                     {trailer ? (
-                      <IconPill label={t("trailer")} icon={<Clapperboard size={18} />} onClick={() => setShowTrailer(true)} />
+                      <IconPill label={t("trailer")} icon={<Clapperboard size={20} strokeWidth={1.75} />} onClick={() => setShowTrailer(true)} />
                     ) : null}
                   </div>
                 </div>
@@ -402,13 +414,13 @@ export function ExternalDetailsPage({
               {ext.type === "series" ? (
                 <section>
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-                    <h2 className="text-[18px] font-semibold">{t("episodes")}</h2>
+                    <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-white/95">{t("episodes")}</h2>
                     {meta && episodes.length ? (
                       <Pill
                         variant="tonal"
-                        size="sm"
+                        size="md"
                         disabled={markingSeason}
-                        icon={<CheckCheck size={15} />}
+                        icon={<CheckCheck size={16} strokeWidth={1.75} />}
                         onClick={() => {
                           // One entry per episode in the local list, one after another.
                           setMarkingSeason(true);
@@ -446,18 +458,18 @@ export function ExternalDetailsPage({
                             key={video.id}
                             type="button"
                             onClick={() => onPlay(item)}
-                            className="group/ep flex w-full items-start gap-4 rounded-xl p-2 text-left transition-colors duration-150 hover:bg-white/5"
+                            className="group/ep flex w-full items-start gap-4 rounded-2xl p-2 text-left transition-colors duration-150 hover:bg-white/5"
                           >
                             <div className="img-outline relative aspect-video w-[200px] shrink-0 overflow-hidden rounded-poster bg-panel">
                               {video.thumbnail ? <img src={video.thumbnail} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : null}
                               <div className="absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity duration-150 group-hover/ep:opacity-100">
                                 <span className="grid h-10 w-10 place-items-center rounded-full bg-white/90 text-black">
-                                  <Play size={18} fill="currentColor" className="translate-x-px" />
+                                  <Play size={20} fill="currentColor" className="translate-x-px" />
                                 </span>
                               </div>
                               {flags(item).played ? (
                                 <span className="absolute top-1.5 right-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/70 text-white">
-                                  <CheckCheck size={13} />
+                                  <CheckCheck size={14} strokeWidth={2} />
                                 </span>
                               ) : isNewlyAired(video.released) ? (
                                 <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-on-accent shadow-[0_2px_8px_rgb(0_0_0_/_0.5)]">
@@ -470,11 +482,11 @@ export function ExternalDetailsPage({
                             </div>
                             <div className="min-w-0 flex-1 py-1">
                               <div className="flex items-baseline justify-between gap-3">
-                                <p className="truncate text-[15px] font-medium text-white">
-                                  {video.episode != null ? `${video.episode}. ` : ""}
+                                <p className="truncate text-[15px] font-medium tracking-[-0.01em] text-white/92">
+                                  {video.episode != null ? <span className="tabular">{video.episode}. </span> : ""}
                                   {video.title}
                                 </p>
-                                {video.released ? <span className="shrink-0 text-[12px] text-dim tabular">{releaseLabel(video.released)}</span> : null}
+                                {video.released ? <span className="shrink-0 text-[12px] font-normal tracking-normal text-white/55 tabular">{releaseLabel(video.released)}</span> : null}
                               </div>
                               {video.overview ? <p className="mt-1 line-clamp-2 text-[13px] leading-[1.5] text-muted">{video.overview}</p> : null}
                             </div>

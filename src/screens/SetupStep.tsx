@@ -100,7 +100,7 @@ export function SetupStep({ onDone }: { onDone: () => void }) {
     code === "spa" ? t("langEsName") : code === "eng" ? t("langEnName") : t("subtitlesNever");
 
   const back = (to: Step) => (
-    <Pill variant="tonal" size="lg" className="mr-auto" icon={<ArrowLeft size={17} />} onClick={() => setStep(to)}>
+    <Pill variant="tonal" size="lg" className="mr-auto" icon={<ArrowLeft size={20} strokeWidth={1.75} />} onClick={() => setStep(to)}>
       {t("back")}
     </Pill>
   );
@@ -116,7 +116,7 @@ export function SetupStep({ onDone }: { onDone: () => void }) {
             <Pill variant="ghost" size="lg" className="mr-auto" onClick={finish}>
               {t("setupSkip")}
             </Pill>
-            <Pill variant="primary" size="lg" icon={<ArrowRight size={17} />} onClick={() => setStep("torrents")}>
+            <Pill variant="primary" size="lg" icon={<ArrowRight size={20} strokeWidth={1.75} />} onClick={() => setStep("torrents")}>
               {t("next")}
             </Pill>
           </>
@@ -162,7 +162,7 @@ export function SetupStep({ onDone }: { onDone: () => void }) {
         footer={
           <>
             {back("language")}
-            <Pill variant="primary" size="lg" icon={<ArrowRight size={17} />} onClick={() => setStep("addons")}>
+            <Pill variant="primary" size="lg" icon={<ArrowRight size={20} strokeWidth={1.75} />} onClick={() => setStep("addons")}>
               {t("next")}
             </Pill>
           </>
@@ -227,14 +227,15 @@ export function SetupStep({ onDone }: { onDone: () => void }) {
           }}
         >
           <p className="mb-2 text-[13px] leading-[1.45] text-muted">{t("setupPeerflixConfigureHint")}</p>
-          <button
-            type="button"
+          <Pill
+            variant="ghost"
+            size="md"
+            icon={<ExternalLink size={16} strokeWidth={1.75} />}
             onClick={openPeerflixConfig}
-            className="mb-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-text hover:underline"
+            className="-ml-3 mb-2"
           >
-            <ExternalLink size={14} />
             {t("setupPeerflixOpen")}
-          </button>
+          </Pill>
           <div className="flex gap-2">
             <input
               value={manifest}
@@ -252,20 +253,21 @@ export function SetupStep({ onDone }: { onDone: () => void }) {
               variant="primary"
               type="submit"
               disabled={peerflixBusy || !manifest.trim()}
-              icon={peerflixBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Check size={15} />}
+              icon={peerflixBusy ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <Check size={16} strokeWidth={2} />}
             >
               {t("setupPeerflixApply")}
             </Pill>
           </div>
           {peerflixConfigured ? (
-            <button
-              type="button"
+            <Pill
+              variant="ghost"
+              size="md"
               onClick={() => void keepFreePeerflix()}
               disabled={peerflixBusy}
-              className="mt-2 text-[13px] text-muted hover:text-text"
+              className="-ml-3 mt-1 text-muted"
             >
               {t("setupPeerflixKeepFree")}
-            </button>
+            </Pill>
           ) : null}
           {peerflixError ? (
             <p className="mt-2 text-[13px] text-danger" role="alert">
@@ -295,7 +297,7 @@ export function SetupStep({ onDone }: { onDone: () => void }) {
       footer={
         <>
           {back("torrents")}
-          <Pill variant="primary" size="lg" icon={<Check size={17} />} onClick={finish}>
+          <Pill variant="primary" size="lg" icon={<Check size={20} strokeWidth={2} />} onClick={finish}>
             {t("setupFinish")}
           </Pill>
         </>

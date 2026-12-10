@@ -454,9 +454,10 @@ export type AddonMetaFull = AddonMeta & {
   trailers: string[];
 };
 
-/** A title's overview and trailers in the profile's content language (from TMDB). */
+/** A title's overview, logo and trailers in the profile's content language (from TMDB). */
 export type LocalizedInfo = {
   overview: string | null;
+  logo: string | null;
   /** YouTube watch URLs in that language, best first. */
   trailers: string[];
 };

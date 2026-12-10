@@ -25,7 +25,7 @@ export function PosterWall({ dim = false }: { dim?: boolean }) {
         {tiles.map((id, i) => (
           <div
             key={i}
-            className={cn("aspect-[2/3] overflow-hidden rounded-lg bg-surface", (i % 6 === 1 || i % 6 === 3) && "-translate-y-[90px]")}
+            className={cn("img-outline aspect-[2/3] overflow-hidden rounded-lg bg-surface", (i % 6 === 1 || i % 6 === 3) && "-translate-y-[90px]")}
           >
             <img src={posterOf(id)} alt="" loading="lazy" className={cn("h-full w-full object-cover", dim ? "brightness-[0.45]" : "brightness-[0.8]")} />
           </div>
@@ -40,7 +40,7 @@ export function PosterWall({ dim = false }: { dim?: boolean }) {
 export function DevicesVisual() {
   const { t } = useI18n();
   const card = (id: string, height: string, progress: boolean) => (
-    <div className={cn("relative overflow-hidden rounded-[9px] bg-panel", height)}>
+    <div className={cn("img-outline relative overflow-hidden rounded-lg bg-panel", height)}>
       <img src={backdropOf(id)} alt="" className="h-full w-full object-cover" />
       {progress ? (
         <span className="absolute inset-x-2 bottom-2 h-[3px] rounded-full bg-white/30">
@@ -53,7 +53,7 @@ export function DevicesVisual() {
   );
   return (
     <div className="absolute inset-0" aria-hidden>
-      <div className="absolute top-[18%] left-[8%] w-[min(470px,70%)] rounded-[18px] border-[10px] border-[#2a2425] bg-surface p-4 shadow-[0_30px_70px_rgb(0_0_0_/_0.5)]">
+      <div className="absolute top-[18%] left-[8%] w-[min(470px,70%)] rounded-3xl border-[10px] border-[#2a2425] bg-surface p-4 shadow-[0_30px_70px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(255_255_255_/_0.06)]">
         <div className="mb-3.5 flex items-center gap-2.5">
           <Mark size={16} />
           <span className="text-[11px] text-muted">Windows</span>
@@ -126,9 +126,9 @@ export function TorrentsVisual({ enabled }: { enabled: boolean }) {
   const shown = enabled ? rows : rows.filter((row) => !row[2]);
   return (
     <div className="absolute inset-0 grid place-items-center p-12" aria-hidden>
-      <div className="w-full max-w-[520px] rounded-[18px] bg-surface p-6 shadow-[0_30px_70px_rgb(0_0_0_/_0.5)]">
+      <div className="w-full max-w-[520px] rounded-[18px] bg-surface p-6 shadow-[0_30px_70px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(255_255_255_/_0.06)]">
         <p className="font-display text-[20px] font-bold">Dune: Parte dos</p>
-        <p className="mb-4 text-[13.5px] text-muted">{t("sourceCount", { count: String(shown.length) })}</p>
+        <p className="tabular mb-4 text-[13.5px] text-muted">{t("sourceCount", { count: String(shown.length) })}</p>
         <div className="space-y-2">
           {shown.map(([quality, name, torrent]) => (
             <div
@@ -159,17 +159,17 @@ export function ServerVisual({ found, users }: { found: { name: string; version:
       <PosterWall dim />
       <div className="absolute inset-0 grid place-items-center p-12">
         {found ? (
-          <div className="modal-enter w-full max-w-[420px] rounded-[18px] bg-surface/95 p-7 shadow-[0_30px_70px_rgb(0_0_0_/_0.5)] backdrop-blur-md">
+          <div className="modal-enter w-full max-w-[420px] rounded-[18px] bg-surface/95 p-7 shadow-[0_30px_70px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(255_255_255_/_0.06)] backdrop-blur-md">
             <p className="flex items-center gap-2 text-[13px] font-semibold text-text">
               <span className="h-[7px] w-[7px] rounded-full bg-live shadow-[0_0_0_4px_var(--color-live-soft)]" />
               {t("serverOnline")}
             </p>
             <p className="mt-3 font-display text-[30px] leading-tight font-bold">{found.name}</p>
-            <p className="mt-1 text-[14px] text-muted">Jellyfin {found.version}</p>
-            {users ? <p className="mt-4 text-[14px] text-muted">{t("serverUsersCount", { n: users })}</p> : null}
+            <p className="tabular mt-1 text-[14px] text-muted">Jellyfin {found.version}</p>
+            {users ? <p className="tabular mt-4 text-[14px] text-muted">{t("serverUsersCount", { n: users })}</p> : null}
           </div>
         ) : (
-          <div className="w-full max-w-[440px] rounded-[18px] bg-surface/95 p-7 shadow-[0_30px_70px_rgb(0_0_0_/_0.5)] backdrop-blur-md">
+          <div className="w-full max-w-[440px] rounded-[18px] bg-surface/95 p-7 shadow-[0_30px_70px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(255_255_255_/_0.06)] backdrop-blur-md">
             <p className="mb-4 font-display text-[19px] font-semibold">{t("serverHelpTitle")}</p>
             <ul className="space-y-3 text-[14px] leading-[1.5] text-muted">
               <li>{t("serverHelpSamePc")}</li>
@@ -199,7 +199,7 @@ export function HomeRowsVisual({ rows }: { rows: { title: string; fresh: boolean
           </p>
           <div className="flex gap-3">
             {row.covers.map((id) => (
-              <div key={id} className="h-[198px] w-[132px] shrink-0 overflow-hidden rounded-lg bg-surface">
+              <div key={id} className="img-outline h-[198px] w-[132px] shrink-0 overflow-hidden rounded-lg bg-surface">
                 <img src={posterOf(id)} alt="" loading="lazy" className="h-full w-full object-cover" />
               </div>
             ))}

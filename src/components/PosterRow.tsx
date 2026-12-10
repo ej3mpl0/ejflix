@@ -82,7 +82,7 @@ export const PosterRow = memo(function PosterRow({
       onClick={() => scrollBy(dir)}
       tabIndex={disabled ? -1 : 0}
       className={cn(
-        "btn-press absolute top-[calc(50%-24px)] z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-white/15 bg-black/60 text-white shadow-[0_8px_24px_rgb(0_0_0_/_0.5)] backdrop-blur-md transition-opacity duration-200 hover:bg-black/80",
+        "btn-press absolute top-[calc(50%-24px)] z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white shadow-[0_8px_24px_rgb(0_0_0_/_0.5),0_0_0_1px_oklch(1_0_0_/_0.15)] backdrop-blur-md transition-[opacity,transform,background-color] duration-200 hover:bg-black/80",
         dir < 0 ? "left-2" : "right-2",
         disabled
           ? "pointer-events-none opacity-0"
@@ -97,8 +97,8 @@ export const PosterRow = memo(function PosterRow({
     <section className="group/row relative py-3">
       <div className="mb-1 flex items-baseline justify-between gap-4 px-page">
         <div className="min-w-0">
-          <h2 className="truncate text-[18px] font-semibold text-text">{title}</h2>
-          {caption ? <p className="truncate text-[12.5px] text-dim">{caption}</p> : null}
+          <h2 className="truncate text-[21px] font-semibold tracking-[-0.02em] text-white/95">{title}</h2>
+          {caption ? <p className="truncate text-[13px] font-normal tracking-normal text-white/55">{caption}</p> : null}
         </div>
         {openSeeAll && variant === "poster" && (seeAll || items.length >= 8 || loadMore) ? (
           <button

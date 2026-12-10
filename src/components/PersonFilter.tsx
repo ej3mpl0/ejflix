@@ -60,9 +60,16 @@ export function PersonFilter({
 
   if (value) {
     return (
-      <Chip selected icon={<User size={14} />} onClick={() => onChange(null)} aria-label={`${t("clearPerson")}: ${value.name}`} title={t("clearPerson")}>
+      <Chip
+        selected
+        icon={<User size={16} strokeWidth={1.75} />}
+        onClick={() => onChange(null)}
+        aria-label={`${t("clearPerson")}: ${value.name}`}
+        title={t("clearPerson")}
+        className="px-3.5"
+      >
         <span className="max-w-[180px] truncate">{value.name}</span>
-        <X size={14} />
+        <X size={16} strokeWidth={1.75} />
       </Chip>
     );
   }
@@ -78,8 +85,8 @@ export function PersonFilter({
 
   return (
     <div ref={root} className="relative">
-      <label className="flex h-10 w-[210px] items-center gap-2 rounded-pill border border-white/10 bg-white/6 pl-3 transition-colors focus-within:border-accent/60 focus-within:bg-white/10">
-        <Search size={14} className="shrink-0 text-dim" aria-hidden />
+      <label className="flex h-10 w-[210px] items-center gap-2 rounded-pill bg-white/6 pl-3.5 shadow-[0_0_0_1px_rgb(255_255_255_/_0.08)] transition-[background-color,box-shadow] duration-150 focus-within:bg-panel focus-within:shadow-[inset_0_0_0_1.5px_var(--color-text)]">
+        <Search size={16} strokeWidth={1.75} className="shrink-0 text-dim" aria-hidden />
         <input
           value={query}
           onChange={(e) => {
@@ -126,11 +133,11 @@ export function PersonFilter({
               onMouseEnter={() => setActive(i)}
               onClick={() => pick(person)}
               className={cn(
-                "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors duration-150",
+                "flex min-h-10 w-full items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-left text-[13px] transition-colors duration-150",
                 i === active ? "bg-white/8 text-text" : "text-text/85",
               )}
             >
-              <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/8 text-[12px] font-semibold text-muted">
+              <span className="img-outline grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white/8 text-[12px] font-semibold text-muted">
                 {person.imageUrl ? <img src={person.imageUrl} alt="" className="h-full w-full object-cover" /> : person.name.slice(0, 1)}
               </span>
               <span className="min-w-0 flex-1 truncate">{person.name}</span>

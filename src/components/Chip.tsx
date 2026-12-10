@@ -15,8 +15,11 @@ export function Chip({
       aria-pressed={selected}
       {...rest}
       className={cn(
-        "btn-press inline-flex h-9 shrink-0 items-center gap-2 rounded-pill px-4 text-[14px] font-medium whitespace-nowrap transition-colors duration-150",
-        selected ? "bg-accent font-semibold text-on-accent" : "bg-surface text-muted hover:bg-panel hover:text-text",
+        "btn-press relative inline-flex h-9 shrink-0 items-center gap-2 rounded-pill text-[14px] font-medium whitespace-nowrap before:content-[''] before:absolute before:-inset-y-0.5 before:inset-x-0",
+        icon ? "pl-3.5 pr-4" : "px-4",
+        selected
+          ? "bg-accent font-semibold text-on-accent"
+          : "bg-white/[0.06] text-muted shadow-[0_0_0_1px_rgb(255_255_255_/_0.06)] hover:bg-white/[0.11] hover:text-text",
         className,
       )}
     >

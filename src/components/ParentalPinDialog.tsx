@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { Dialog } from "./Dialog";
+import { Pill } from "./Pill";
 import { PinInput } from "./PinInput";
 import { useI18n } from "../lib/locale-context";
 import { errorText } from "../lib/errors";
@@ -79,8 +80,8 @@ export function ParentalPinDialog({
       onBackdrop={onClose}
       className="flex w-[min(400px,92vw)] flex-col items-center rounded-card bg-surface p-8 text-center shadow-[0_24px_64px_rgb(0_0_0_/_0.45),0_0_0_1px_rgb(255_255_255_/_0.06)]"
     >
-      <span className="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-accent-soft text-accent">
-        <ShieldCheck size={26} />
+      <span className="mb-4 grid h-14 w-14 place-items-center rounded-xl bg-accent-soft text-accent">
+        <ShieldCheck size={24} strokeWidth={1.75} />
       </span>
       <h2 id="parental-pin-title" className="text-[20px] font-semibold [text-wrap:balance]">
         {title}
@@ -91,13 +92,9 @@ export function ParentalPinDialog({
       <p className="mt-4 min-h-5 text-[13px] text-danger" role="alert">
         {message}
       </p>
-      <button
-        type="button"
-        onClick={onClose}
-        className="btn-press mt-4 inline-flex h-10 items-center rounded-pill bg-white/10 px-5 text-[13px] font-semibold hover:bg-white/16"
-      >
+      <Pill variant="tonal" className="mt-4" onClick={onClose}>
         {t("cancel")}
-      </button>
+      </Pill>
     </Dialog>
   );
 }

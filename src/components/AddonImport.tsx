@@ -105,7 +105,7 @@ export function AddonImport({ onImported }: { onImported?: (added: number) => vo
         found ? (
           <div>
             {found.length ? (
-              <ul className="max-h-[260px] space-y-1 overflow-y-auto rounded-btn bg-black/25 p-1.5">
+              <ul className="max-h-[260px] space-y-0.5 overflow-y-auto rounded-2xl bg-black/25 p-1.5 shadow-[inset_0_0_0_1px_rgb(255_255_255_/_0.06)]">
                 {found.map((addon) => {
                   const have = installed.has(addon.url);
                   const on = picked.has(addon.url);
@@ -113,8 +113,8 @@ export function AddonImport({ onImported }: { onImported?: (added: number) => vo
                     <li key={addon.url}>
                       <label
                         className={cn(
-                          "flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 hover:bg-white/5",
-                          have && "cursor-default opacity-60",
+                          "flex min-h-11 cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 transition-colors duration-100 hover:bg-white/[0.06]",
+                          have && "cursor-default opacity-55",
                         )}
                       >
                         <input
@@ -147,7 +147,7 @@ export function AddonImport({ onImported }: { onImported?: (added: number) => vo
               <Pill
                 variant="primary"
                 disabled={busy || !selected.length}
-                icon={busy ? <LoaderCircle size={16} className="animate-spin" /> : <Download size={16} />}
+                icon={busy ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <Download size={16} strokeWidth={1.75} />}
                 onClick={() => void install(selected.map((a) => a.url))}
               >
                 {t("importSelected", { n: selected.length })}
@@ -190,7 +190,7 @@ export function AddonImport({ onImported }: { onImported?: (added: number) => vo
               type="submit"
               variant="primary"
               disabled={busy || !email.trim() || !password}
-              icon={busy ? <LoaderCircle size={16} className="animate-spin" /> : <LogIn size={16} />}
+              icon={busy ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <LogIn size={16} strokeWidth={1.75} />}
             >
               {t("importReadAddons")}
             </Pill>
@@ -213,7 +213,7 @@ export function AddonImport({ onImported }: { onImported?: (added: number) => vo
           <Pill
             variant="primary"
             disabled={busy || !pastedUrls.length}
-            icon={busy ? <LoaderCircle size={16} className="animate-spin" /> : <ClipboardPaste size={16} />}
+            icon={busy ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <ClipboardPaste size={16} strokeWidth={1.75} />}
             onClick={() => void install(pastedUrls.filter((url) => !installed.has(url)))}
           >
             {t("importSelected", { n: pastedUrls.length })}

@@ -36,8 +36,8 @@ function Shelf({
       aria-pressed={active}
       onClick={onSelect}
       className={cn(
-        "group w-[236px] shrink-0 rounded-card p-4 text-left transition-colors duration-150",
-        active ? "bg-panel shadow-[inset_0_0_0_2px_var(--color-text)]" : "bg-surface hover:bg-panel",
+        "btn-press group w-[236px] shrink-0 rounded-card p-4 text-left",
+        active ? "bg-panel shadow-[inset_0_0_0_2px_var(--color-text)]" : "card-depth bg-surface hover:bg-panel",
       )}
     >
       <span className="relative mb-3 block h-[118px]">
@@ -49,7 +49,7 @@ function Shelf({
               alt=""
               loading="lazy"
               className={cn(
-                "absolute bottom-0 rounded-md object-cover shadow-[0_8px_20px_rgb(0_0_0_/_0.5)] transition-transform duration-200 ease-std",
+                "img-outline absolute bottom-0 rounded-md object-cover shadow-[0_8px_20px_rgb(0_0_0_/_0.5)] transition-transform duration-200 ease-std",
                 i === 1 ? "left-[62px] z-[2] h-[116px] w-[78px]" : "h-[108px] w-[72px]",
                 i === 0 && "left-2 -rotate-[7deg] group-hover:-rotate-[10deg]",
                 i === 2 && "left-[124px] rotate-[7deg] group-hover:rotate-[10deg]",
@@ -58,7 +58,7 @@ function Shelf({
           ))
         ) : (
           <span className="grid h-full place-items-center rounded-md bg-white/5 text-muted">
-            <ListPlus size={26} />
+            <ListPlus size={24} strokeWidth={1.75} />
           </span>
         )}
       </span>
@@ -199,9 +199,9 @@ export function MyListPage({
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="flex w-[236px] shrink-0 flex-col items-center justify-center gap-2.5 rounded-card border-2 border-dashed border-line text-[14px] font-semibold text-muted transition-colors duration-150 hover:border-white/30 hover:text-text"
+          className="btn-press flex w-[236px] shrink-0 flex-col items-center justify-center gap-2.5 rounded-card border-2 border-dashed border-line text-[14px] font-semibold text-muted transition-[border-color,color,transform] duration-150 hover:border-white/30 hover:text-text"
         >
-          <Plus size={28} />
+          <Plus size={24} strokeWidth={1.75} />
           {t("newList")}
         </button>
       </div>
@@ -220,15 +220,14 @@ export function MyListPage({
             {n != null ? <span className="text-[12px] opacity-70 tabular">{n}</span> : null}
           </Chip>
         ))}
-        <span className="ml-auto flex items-center gap-3">
+        <span className="ml-auto flex items-center gap-2">
           {current ? (
-            <button
-              type="button"
+            <Pill
+              variant="ghost"
               onClick={() => openSeeAll?.({ title: current.name, items: listMoviesMap.get(current.id) ?? [], listId: current.id })}
-              className="text-[14px] font-semibold text-text hover:underline"
             >
               {t("manageList")}
-            </button>
+            </Pill>
           ) : null}
           <Select<Order>
             label={t("sortBy")}
@@ -252,18 +251,18 @@ export function MyListPage({
           gapX={16}
           gapY={8}
           aspectRatio={2 / 3}
-          extraHeight={44}
+          extraHeight={48}
           renderItem={(movie, i) => (
             <PosterCard movie={movie} onOpen={onOpen} onPlay={onPlay} layout="grid" delay={Math.min(i, 24) * 20} />
           )}
         />
       ) : current ? (
-        <EmptyState icon={<ListPlus size={26} />} title={t("emptyCustomList")} hint={t("noCustomListsHint")} />
+        <EmptyState icon={<ListPlus size={24} strokeWidth={1.75} />} title={t("emptyCustomList")} hint={t("noCustomListsHint")} />
       ) : (
         <EmptyState
           title={t("emptyList")}
           hint={t("emptyListHint")}
-          icon={<Compass size={26} />}
+          icon={<Compass size={24} strokeWidth={1.75} />}
           action={onExplore ? { label: t("exploreAction"), icon: <Compass size={16} />, onClick: onExplore } : undefined}
         />
       )}

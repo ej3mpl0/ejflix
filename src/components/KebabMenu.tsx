@@ -123,12 +123,12 @@ export function KebabMenu({
           setOpen((v) => !v);
         }}
         className={cn(
-          "grid h-9 w-9 shrink-0 place-items-center rounded-full text-white/60 transition-colors duration-150 hover:bg-white/10 hover:text-white",
+          "btn-press relative grid h-9 w-9 shrink-0 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white after:absolute after:top-1/2 after:left-1/2 after:h-10 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2",
           open && "bg-white/12 text-white",
           className,
         )}
       >
-        <MoreVertical size={17} />
+        <MoreVertical size={16} strokeWidth={1.75} />
       </button>
       {open && pos
         ? createPortal(
@@ -153,7 +153,7 @@ export function KebabMenu({
                     action.onSelect();
                   }}
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors duration-150",
+                    "flex min-h-10 w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] transition-colors duration-150",
                     action.disabled ? "cursor-default text-dim" : "text-text hover:bg-white/8",
                   )}
                 >

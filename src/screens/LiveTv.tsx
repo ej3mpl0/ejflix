@@ -292,7 +292,8 @@ export function LiveTv({
       aria-current={active ? "true" : undefined}
       onClick={onClick}
       className={cn(
-        "inline-flex h-9 max-w-[240px] shrink-0 items-center gap-2 rounded-pill px-4 text-[14px] whitespace-nowrap transition-colors duration-150",
+        "btn-press relative inline-flex h-9 max-w-[240px] shrink-0 items-center gap-2 rounded-pill text-[14px] whitespace-nowrap after:absolute after:-inset-y-0.5 after:inset-x-0",
+        icon ? "pl-3.5 pr-4" : "px-4",
         active ? "bg-accent font-semibold text-on-accent" : "bg-surface font-medium text-muted hover:bg-panel hover:text-text",
       )}
     >
@@ -309,7 +310,7 @@ export function LiveTv({
       <div className="page-enter px-page pt-24 pb-16">
         <EmptyState
           large
-          icon={<Tv size={26} />}
+          icon={<Tv size={24} strokeWidth={1.75} />}
           title={t("iptvNoSources")}
           hint={t("iptvNoSourcesHint")}
           action={{ label: t("iptvAddList"), icon: <Plus size={16} />, onClick: onAddSource ?? onSettings }}
@@ -323,7 +324,7 @@ export function LiveTv({
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[40px] leading-none font-extrabold tracking-[-0.025em]">{t("liveTv")}</h1>
-          <p className="mt-2 text-[14px] text-muted">
+          <p className="tabular mt-2 text-[14px] text-muted">
             {anyLoading && !ready
               ? t("iptvLoading")
               : `${channelTotal === 1 ? t("iptvChannelsOne") : t("iptvChannels", { n: channelTotal })}, ${groupTotal === 1 ? t("iptvGroupsOne") : t("iptvGroups", { n: groupTotal })}`}
@@ -332,7 +333,7 @@ export function LiveTv({
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative flex items-center">
             <span className="sr-only">{t("searchChannels")}</span>
-            <Search size={15} className="pointer-events-none absolute left-3 text-dim" />
+            <Search size={16} strokeWidth={1.75} className="pointer-events-none absolute left-3 text-dim" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -344,9 +345,9 @@ export function LiveTv({
                 type="button"
                 onClick={() => setSearch("")}
                 aria-label={t("close")}
-                className="absolute right-2 grid h-6 w-6 place-items-center rounded-full text-dim hover:bg-white/10 hover:text-text"
+                className="btn-press absolute right-2 grid h-6 w-6 place-items-center rounded-full text-dim hover:bg-white/10 hover:text-text after:absolute after:-inset-2"
               >
-                <X size={13} />
+                <X size={14} strokeWidth={1.75} />
               </button>
             ) : null}
           </label>
@@ -416,15 +417,15 @@ export function LiveTv({
       <div>
         <nav aria-label={t("iptvGroupsLabel")} className="mb-6 flex items-center gap-2">
           <div className="flex shrink-0 gap-2">
-            {sideButton(t("allChannels"), selection.type === "all", () => setSelection({ type: "all" }), String(channelTotal), <Tv size={15} />)}
-            {sideButton(t("favorites"), selection.type === "favorites", () => setSelection({ type: "favorites" }), undefined, <Star size={15} />)}
-            {sideButton(t("recent"), selection.type === "recent", () => setSelection({ type: "recent" }), undefined, <Clock size={15} />)}
+            {sideButton(t("allChannels"), selection.type === "all", () => setSelection({ type: "all" }), String(channelTotal), <Tv size={16} strokeWidth={1.75} />)}
+            {sideButton(t("favorites"), selection.type === "favorites", () => setSelection({ type: "favorites" }), undefined, <Star size={16} strokeWidth={1.75} />)}
+            {sideButton(t("recent"), selection.type === "recent", () => setSelection({ type: "recent" }), undefined, <Clock size={16} strokeWidth={1.75} />)}
             {sideButton(
               t("reminders"),
               selection.type === "reminders",
               () => setSelection({ type: "reminders" }),
               reminders.length ? String(reminders.length) : undefined,
-              <Bell size={15} />,
+              <Bell size={16} strokeWidth={1.75} />,
             )}
           </div>
           {!groups.length && (loading || (anyLoading && !ready)) ? (
@@ -468,9 +469,9 @@ export function LiveTv({
                 {reminders.map((reminder) => (
                   <li
                     key={reminderKey(reminder.channelId, reminder.start)}
-                    className="flex items-center gap-3 rounded-card bg-surface px-4 py-3"
+                    className="card-depth flex items-center gap-3 rounded-2xl bg-surface p-3 pr-4"
                   >
-                    <span className="grid h-10 w-14 shrink-0 place-items-center overflow-hidden rounded-md bg-white/6 p-1">
+                    <span className="img-outline grid h-10 w-14 shrink-0 place-items-center overflow-hidden rounded-[4px] bg-white/6 p-1">
                       {reminder.logo ? (
                         <img src={reminder.logo} alt="" loading="lazy" className="max-h-full max-w-full object-contain" />
                       ) : (
@@ -488,24 +489,24 @@ export function LiveTv({
                       onClick={() => play(reminderChannel(reminder))}
                       aria-label={`${t("watchLive")} ${reminder.channelName}`}
                       title={t("watchLive")}
-                      className="icon-hit grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/6 text-text hover:bg-white/12"
+                      className="btn-play btn-press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/6 text-text hover:bg-white/12"
                     >
-                      <Play size={15} fill="currentColor" className="translate-x-px" />
+                      <Play size={16} fill="currentColor" />
                     </button>
                     <button
                       type="button"
                       onClick={() => cancelReminder(reminder)}
                       aria-label={`${t("reminderCancel")}: ${reminder.title}`}
                       title={t("reminderCancel")}
-                      className="icon-hit grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/6 text-muted hover:bg-white/12 hover:text-text"
+                      className="btn-press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/6 text-muted hover:bg-white/12 hover:text-text"
                     >
-                      <X size={15} />
+                      <X size={16} strokeWidth={1.75} />
                     </button>
                   </li>
                 ))}
               </ul>
             ) : (
-              <EmptyState icon={<Bell size={22} />} title={t("remindersEmpty")} hint={t("remindersEmptyHint")} />
+              <EmptyState icon={<Bell size={24} strokeWidth={1.75} />} title={t("remindersEmpty")} hint={t("remindersEmptyHint")} />
             )
           ) : (loading || (anyLoading && selection.type === "all" && !query)) && !items.length ? (
             <div className={grid}>
@@ -542,7 +543,7 @@ export function LiveTv({
                 gapX={16}
                 gapY={16}
                 aspectRatio={16 / 9}
-                extraHeight={72}
+                extraHeight={76}
                 onVisibleRangeChange={handleVisibleRange}
                 renderItem={(channel, i) => (
                   <div onMouseEnter={() => setSpotlightId(channel.id)} onFocus={() => setSpotlightId(channel.id)}>
@@ -604,9 +605,9 @@ export function LiveTv({
                   type="button"
                   onClick={() => toggleMosaic(channel)}
                   aria-label={`${t("multiviewRemove")}: ${channel.name}`}
-                  className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-dim hover:bg-white/10 hover:text-text"
+                  className="btn-press relative grid h-6 w-6 shrink-0 place-items-center rounded-full text-dim hover:bg-white/10 hover:text-text after:absolute after:-inset-x-1 after:-inset-y-2"
                 >
-                  <X size={12} />
+                  <X size={14} strokeWidth={1.75} />
                 </button>
               </span>
             ))}
@@ -619,6 +620,7 @@ export function LiveTv({
             <Pill
               size="sm"
               variant="primary"
+              className="btn-play"
               disabled={mosaic.length < 2}
               icon={<Play size={14} fill="currentColor" />}
               onClick={watchMosaic}

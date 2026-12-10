@@ -25,13 +25,13 @@ export function TrailerDialog({ url, title, onClose }: { url: string; title: str
       onEscape={onClose}
       onBackdrop={onClose}
       z="z-[75]"
-      className="w-[min(1100px,94vw)] overflow-hidden rounded-card bg-black shadow-[0_24px_80px_rgb(0_0_0_/_0.6)]"
+      className="w-[min(1100px,94vw)] overflow-hidden rounded-card bg-black shadow-[0_24px_80px_rgb(0_0_0_/_0.6),0_0_0_1px_rgb(255_255_255_/_0.08)]"
     >
       <div className="flex items-center gap-3 bg-surface px-4 py-2.5">
         <h2 id="trailer-title" className="min-w-0 flex-1 truncate text-[14px] font-semibold">
           {t("trailer")}: {title}
         </h2>
-        <Pill variant="ghost" size="sm" icon={<ExternalLink size={14} />} onClick={() => void api.openExternal(url).catch(() => undefined)}>
+        <Pill variant="ghost" size="sm" icon={<ExternalLink size={14} strokeWidth={1.75} />} onClick={() => void api.openExternal(url).catch(() => undefined)}>
           {t("openOnYoutube")}
         </Pill>
         <button
@@ -39,9 +39,9 @@ export function TrailerDialog({ url, title, onClose }: { url: string; title: str
           onClick={onClose}
           aria-label={t("close")}
           data-autofocus
-          className="grid h-8 w-8 place-items-center rounded-full text-white/70 hover:bg-white/10"
+          className="btn-press grid h-10 w-10 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white"
         >
-          <X size={16} />
+          <X size={16} strokeWidth={1.75} />
         </button>
       </div>
       {id ? (

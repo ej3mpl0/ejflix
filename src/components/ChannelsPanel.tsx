@@ -15,7 +15,7 @@ type Tab = "group" | "favorites";
 function RowLogo({ channel }: { channel: Channel }) {
   const [broken, setBroken] = useState(false);
   return (
-    <div className="grid h-12 w-[84px] shrink-0 place-items-center overflow-hidden rounded-md bg-white/6 p-1.5">
+    <div className="img-outline grid h-12 w-[84px] shrink-0 place-items-center overflow-hidden rounded-md bg-white/6 p-1.5">
       {channel.logo && !broken ? (
         <img
           src={channel.logo}
@@ -96,16 +96,20 @@ export function ChannelsPanel({
           type="button"
           onClick={onClose}
           aria-label={t("close")}
-          className="icon-hit grid h-9 w-9 place-items-center rounded-full text-white/70 hover:bg-white/10"
+          className="btn-press grid h-10 w-10 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white"
         >
-          <X size={18} />
+          <X size={20} strokeWidth={1.75} />
         </button>
       </div>
       <div className="no-scrollbar flex gap-2 overflow-x-auto px-5 pb-3">
         <Chip selected={tab === "group"} onClick={() => setTab("group")}>
           {live.group || t("allChannels")}
         </Chip>
-        <Chip selected={tab === "favorites"} onClick={() => setTab("favorites")} icon={<Star size={13} />}>
+        <Chip
+          selected={tab === "favorites"}
+          onClick={() => setTab("favorites")}
+          icon={<Star size={16} strokeWidth={1.75} fill={tab === "favorites" ? "currentColor" : "none"} />}
+        >
           {t("favorites")}
         </Chip>
       </div>
@@ -134,7 +138,7 @@ export function ChannelsPanel({
               data-panel-channel={channel.id}
               onClick={() => (current ? onClose() : onPlay(channel))}
               className={cn(
-                "group/ch relative flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors duration-150 hover:bg-white/6",
+                "group/ch relative flex w-full items-center gap-3 rounded-card p-2 text-left transition-colors duration-150 hover:bg-white/6",
                 current && "bg-white/8",
               )}
               aria-current={current ? "true" : undefined}

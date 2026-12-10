@@ -4,14 +4,11 @@ import { api } from "../../lib/api";
 import { useI18n } from "../../lib/locale-context";
 import { authErrorText } from "../../lib/account-errors";
 import { fieldClass as field } from "../../lib/ui";
+import { Pill } from "../Pill";
 
 export type PanelMode = "signin" | "signup" | "forgot" | "linkSent" | "confirm" | "mfa";
 
-const primary =
-  "btn-press inline-flex h-11 w-full items-center justify-center gap-2 rounded-btn bg-accent px-5 text-[14px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60";
-const tonal =
-  "btn-press inline-flex h-11 w-full items-center justify-center gap-2 rounded-btn bg-white/12 px-5 text-[14px] font-semibold hover:bg-white/18 disabled:opacity-60";
-const link = "text-[13px] font-medium text-accent hover:underline";
+const link = "inline-flex items-center py-1 text-[13px] font-medium text-white/90 underline-offset-2 transition-colors duration-150 hover:text-white hover:underline";
 
 /**
  * Sign in, create an account, recover the password and answer the second factor.
@@ -94,7 +91,7 @@ export function AccountPanel({
     setMode(next);
   };
 
-  const spinner = busy ? <LoaderCircle size={16} className="animate-spin" /> : null;
+  const spinner = busy ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : undefined;
   const errorLine = error ? <p className="text-[13px] text-danger">{error}</p> : null;
 
   const emailInput = (
@@ -114,12 +111,12 @@ export function AccountPanel({
     return (
       <form className="space-y-3" onSubmit={submit(verify)}>
         <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
-            <ShieldCheck size={18} />
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/[0.07] text-white/90 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.08),0_0_0_1px_rgb(255_255_255_/_0.06)]">
+            <ShieldCheck size={20} strokeWidth={1.75} />
           </span>
           <div>
-            <p className="text-[15px] font-semibold">{t("accountMfaTitle")}</p>
-            <p className="text-[12px] text-dim">{t("accountMfaHint")}</p>
+            <p className="text-[15px] font-semibold text-white/95">{t("accountMfaTitle")}</p>
+            <p className="text-[12.5px] text-white/55">{t("accountMfaHint")}</p>
           </div>
         </div>
         <input
@@ -133,10 +130,9 @@ export function AccountPanel({
           className={`${field} tabular text-center text-[18px] tracking-[0.3em]`}
         />
         {errorLine}
-        <button type="submit" disabled={busy || code.length !== 6} className={primary}>
-          {spinner}
+        <Pill type="submit" variant="primary" disabled={busy || code.length !== 6} icon={spinner} className="w-full">
           {t("accountVerify")}
-        </button>
+        </Pill>
       </form>
     );
   }
@@ -145,20 +141,19 @@ export function AccountPanel({
     return (
       <div className="space-y-3">
         <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
-            <MailCheck size={18} />
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/[0.07] text-white/90 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.08),0_0_0_1px_rgb(255_255_255_/_0.06)]">
+            <MailCheck size={20} strokeWidth={1.75} />
           </span>
-          <p className="text-[15px] font-semibold">{t("accountConfirmTitle")}</p>
+          <p className="text-[15px] font-semibold text-white/95">{t("accountConfirmTitle")}</p>
         </div>
-        <p className="text-[13px] leading-[1.5] text-muted">{t("accountConfirmText", { email })}</p>
+        <p className="text-[13px] leading-[1.5] text-white/65">{t("accountConfirmText", { email })}</p>
         {errorLine}
-        <button type="button" disabled={busy} onClick={() => void signIn()} className={primary}>
-          {spinner}
+        <Pill variant="primary" disabled={busy} icon={spinner} onClick={() => void signIn()} className="w-full">
           {t("accountSignIn")}
-        </button>
-        <button type="button" disabled={busy} onClick={() => void resend()} className={tonal}>
+        </Pill>
+        <Pill variant="tonal" disabled={busy} onClick={() => void resend()} className="w-full">
           {t("accountResend")}
-        </button>
+        </Pill>
       </div>
     );
   }
@@ -166,11 +161,11 @@ export function AccountPanel({
   if (mode === "linkSent") {
     return (
       <div className="space-y-3">
-        <p className="text-[15px] font-semibold">{t("accountForgotTitle")}</p>
-        <p className="text-[13px] leading-[1.5] text-muted">{t("accountLinkSent", { email })}</p>
-        <button type="button" onClick={() => go("signin")} className={tonal}>
+        <p className="text-[15px] font-semibold text-white/95">{t("accountForgotTitle")}</p>
+        <p className="text-[13px] leading-[1.5] text-white/65">{t("accountLinkSent", { email })}</p>
+        <Pill variant="tonal" onClick={() => go("signin")} className="w-full">
           {t("accountBackToSignIn")}
-        </button>
+        </Pill>
       </div>
     );
   }
@@ -178,14 +173,13 @@ export function AccountPanel({
   if (mode === "forgot") {
     return (
       <form className="space-y-3" onSubmit={submit(forgot)}>
-        <p className="text-[15px] font-semibold">{t("accountForgotTitle")}</p>
-        <p className="text-[13px] leading-[1.5] text-muted">{t("accountForgotHint")}</p>
+        <p className="text-[15px] font-semibold text-white/95">{t("accountForgotTitle")}</p>
+        <p className="text-[13px] leading-[1.5] text-white/65">{t("accountForgotHint")}</p>
         {emailInput}
         {errorLine}
-        <button type="submit" disabled={busy || !email.trim()} className={primary}>
-          {spinner}
+        <Pill type="submit" variant="primary" disabled={busy || !email.trim()} icon={spinner} className="w-full">
           {t("accountSendLink")}
-        </button>
+        </Pill>
         <button type="button" onClick={() => go("signin")} className={link}>
           {t("accountBackToSignIn")}
         </button>
@@ -208,7 +202,7 @@ export function AccountPanel({
             minLength={8}
             className={field}
           />
-          <p className="mt-1 text-[12px] text-dim">{t("accountPasswordHint")}</p>
+          <p className="mt-1 text-[12px] text-white/45">{t("accountPasswordHint")}</p>
         </div>
         <input
           type="password"
@@ -221,11 +215,10 @@ export function AccountPanel({
           className={field}
         />
         {errorLine}
-        <button type="submit" disabled={busy || !email.trim() || password.length < 8} className={primary}>
-          {spinner}
+        <Pill type="submit" variant="primary" disabled={busy || !email.trim() || password.length < 8} icon={spinner} className="w-full">
           {t("accountSignUp")}
-        </button>
-        <p className="text-[13px] text-dim">
+        </Pill>
+        <p className="text-[13px] text-white/55">
           {t("accountAlready")}{" "}
           <button type="button" onClick={() => go("signin")} className={link}>
             {t("accountSignIn")}
@@ -253,11 +246,10 @@ export function AccountPanel({
         </button>
       </div>
       {errorLine}
-      <button type="submit" disabled={busy || !email.trim() || !password} className={primary}>
-        {spinner}
+      <Pill type="submit" variant="primary" disabled={busy || !email.trim() || !password} icon={spinner} className="w-full">
         {t("accountSignIn")}
-      </button>
-      <p className="text-[13px] text-dim">
+      </Pill>
+      <p className="text-[13px] text-white/55">
         {t("accountNoAccount")}{" "}
         <button type="button" onClick={() => go("signup")} className={link}>
           {t("accountCreate")}

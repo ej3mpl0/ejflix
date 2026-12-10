@@ -15,10 +15,10 @@ export function ListActions({ items, onPlay }: { items: Movie[]; onPlay: (movie:
   const hint = films ? t("playAllFilmsHint", { n: films }) : t("noFilmsToPlay");
   return (
     <>
-      <Pill variant="primary" pill icon={<ListVideo size={17} />} disabled={!films} title={hint} onClick={() => start(false)}>
+      <Pill variant="primary" pill icon={<ListVideo size={16} strokeWidth={1.75} />} disabled={!films} title={hint} onClick={() => start(false)}>
         {t("playAll")}
       </Pill>
-      <Pill variant="tonal" pill icon={<Shuffle size={16} />} disabled={films < 2} title={hint} onClick={() => start(true)}>
+      <Pill variant="tonal" pill icon={<Shuffle size={16} strokeWidth={1.75} />} disabled={films < 2} title={hint} onClick={() => start(true)}>
         {t("shuffle")}
       </Pill>
     </>

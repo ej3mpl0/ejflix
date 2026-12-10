@@ -27,7 +27,7 @@ function EpisodeRow({
   const long = (episode.overview?.length ?? 0) > 150;
 
   return (
-    <div className="group/ep relative flex w-full items-start gap-4 rounded-xl p-2 transition-colors duration-150 hover:bg-white/5">
+    <div className="group/ep relative flex w-full items-start gap-4 rounded-2xl p-2 transition-colors duration-150 hover:bg-white/5">
       <button
         type="button"
         onClick={() => onPlay(episode)}
@@ -39,7 +39,7 @@ function EpisodeRow({
         ) : null}
         <div className="absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity duration-150 group-hover/ep:opacity-100">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-white/90 text-black">
-            <Play size={18} fill="currentColor" className="translate-x-px" />
+            <Play size={20} fill="currentColor" className="translate-x-px" />
           </span>
         </div>
         <WatchedBadge movie={episode} className="absolute top-1.5 right-1.5" />
@@ -54,12 +54,12 @@ function EpisodeRow({
       </button>
       <div className="min-w-0 flex-1 py-1">
         <button type="button" onClick={() => onPlay(episode)} className="block w-full text-left">
-          <div className="flex items-baseline justify-between gap-3 pr-20">
-            <p className="truncate text-[15px] font-medium text-white">
-              {number}
+          <div className="flex items-baseline justify-between gap-3 pr-32">
+            <p className="truncate text-[15px] font-medium tracking-[-0.01em] text-white/92">
+              {number ? <span className="tabular">{number}</span> : null}
               {episode.name}
             </p>
-            {runtime ? <span className="shrink-0 text-[12px] text-dim tabular">{runtime}</span> : null}
+            {runtime ? <span className="shrink-0 text-[12px] font-normal tracking-normal text-white/55 tabular">{runtime}</span> : null}
           </div>
           {episode.overview ? (
             <p className={`mt-1 text-[13px] leading-[1.5] text-muted ${open ? "" : "line-clamp-2"}`}>{episode.overview}</p>
@@ -70,13 +70,13 @@ function EpisodeRow({
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="mt-0.5 text-[12px] font-semibold text-text/80 hover:text-text hover:underline"
+            className="mt-1 inline-flex min-h-9 items-center text-[12px] font-semibold text-text/80 hover:text-text hover:underline"
           >
             {open ? t("less") : t("more")}
           </button>
         ) : null}
       </div>
-      <div className="absolute top-2 right-2 flex gap-1.5 opacity-0 transition-opacity duration-150 group-hover/ep:opacity-100 focus-within:opacity-100">
+      <div className="absolute top-2 right-2 flex gap-2 opacity-0 transition-opacity duration-150 group-hover/ep:opacity-100 focus-within:opacity-100">
         {onOnline ? (
           <button
             type="button"
@@ -86,9 +86,9 @@ function EpisodeRow({
               e.stopPropagation();
               onOnline(episode);
             }}
-            className="btn-press grid h-8 w-8 place-items-center rounded-full bg-black/60 text-white backdrop-blur-sm hover:bg-black/80"
+            className="btn-press relative grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white backdrop-blur-sm hover:bg-black/80 after:absolute after:top-1/2 after:left-1/2 after:h-10 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2"
           >
-            <Globe size={15} />
+            <Globe size={16} strokeWidth={1.75} />
           </button>
         ) : null}
         <WatchedButton movie={episode} variant="icon" />

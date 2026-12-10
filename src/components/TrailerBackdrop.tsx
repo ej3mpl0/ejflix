@@ -208,11 +208,14 @@ export function TrailerMuteButton({
       aria-pressed={!muted}
       title={label}
       className={cn(
-        "fade-in grid h-10 w-10 place-items-center rounded-full border border-white/30 bg-black/40 text-white backdrop-blur-sm hover:border-white/60 hover:bg-black/60",
+        "fade-in btn-press grid h-10 w-10 place-items-center rounded-full bg-black/40 text-white shadow-[0_0_0_1px_oklch(1_0_0_/_0.28)] backdrop-blur-sm hover:bg-black/60 hover:shadow-[0_0_0_1px_oklch(1_0_0_/_0.55)]",
         className,
       )}
     >
-      {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+      <span className="relative grid h-4 w-4 place-items-center">
+        <VolumeX size={16} strokeWidth={1.75} className={`icon-swap absolute ${muted ? "icon-swap-on" : "icon-swap-off"}`} />
+        <Volume2 size={16} strokeWidth={1.75} className={`icon-swap absolute ${muted ? "icon-swap-off" : "icon-swap-on"}`} />
+      </span>
     </button>
   );
 }

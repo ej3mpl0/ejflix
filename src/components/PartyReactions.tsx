@@ -37,7 +37,7 @@ export function PartyReactions({ showChat }: { showChat: boolean }) {
       {showChat && bubble ? (
         <div
           key={bubble.id}
-          className="modal-enter absolute bottom-[150px] left-6 max-w-[min(420px,60vw)] rounded-2xl bg-black/65 px-3.5 py-2 text-[13px] text-white backdrop-blur-sm"
+          className="modal-enter absolute bottom-[150px] left-6 max-w-[min(420px,60vw)] rounded-2xl bg-black/65 px-3.5 py-2 text-[13px] text-white shadow-[0_8px_24px_rgb(0_0_0_/_0.45),0_0_0_1px_oklch(1_0_0_/_0.08)] backdrop-blur-sm"
           role="status"
         >
           <span className="font-semibold">{bubble.name}: </span>

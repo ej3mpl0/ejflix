@@ -7,6 +7,7 @@ import { AVATAR_PRESETS, fileToAvatar, presetGradient, presetId } from "../lib/a
 import { useI18n } from "../lib/locale-context";
 import { errorText } from "../lib/errors";
 import { Avatar } from "./Avatar";
+import { Pill } from "./Pill";
 import { Toggle } from "./settings/Toggle";
 import { fieldLgClass as field } from "../lib/ui";
 import { needsParentalPin } from "../lib/parental";
@@ -142,14 +143,14 @@ export function ProfileForm({
               e.target.value = "";
             }}
           />
-          <button
-            type="button"
+          <Pill
+            variant="tonal"
+            size="sm"
+            icon={<Camera size={16} strokeWidth={1.75} />}
             onClick={() => fileRef.current?.click()}
-            className="btn-press inline-flex h-9 items-center gap-2 rounded-pill bg-white/10 px-4 text-[13px] font-medium hover:bg-white/16"
           >
-            <Camera size={15} />
             {t("uploadPhoto")}
-          </button>
+          </Pill>
         </div>
 
         <p className="mt-6 mb-2 text-[13px] font-semibold text-muted">{t("avatarLabel")}</p>
@@ -189,10 +190,10 @@ export function ProfileForm({
           className={field}
         />
 
-        <div className="mt-5 flex items-center justify-between gap-4 rounded-btn bg-white/4 px-4 py-3">
+        <div className="mt-5 flex items-center justify-between gap-4 rounded-xl bg-white/[0.04] px-4 py-3.5 shadow-[inset_0_0_0_1px_rgb(255_255_255_/_0.06)]">
           <div>
-            <p className="text-[14px] font-medium">{t("pinProtect")}</p>
-            <p className="text-[12px] text-dim">{t("pinHint")}</p>
+            <p className="text-[14px] font-medium text-white/92">{t("pinProtect")}</p>
+            <p className="text-[12.5px] text-white/50">{t("pinHint")}</p>
           </div>
           <Toggle checked={usePin} onChange={setUsePin} label={t("pinProtect")} />
         </div>
@@ -207,62 +208,48 @@ export function ProfileForm({
               onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
               placeholder={keepsPin ? "••••" : t("pin")}
               aria-label={t("pin")}
-              className={cn(field, "w-40 text-center text-[20px] tracking-[0.5em]")}
+              className={cn(field, "tabular w-40 text-center text-[20px] tracking-[0.5em]")}
             />
-            {keepsPin ? <span className="text-[13px] text-dim">{t("changePin")}</span> : null}
+            {keepsPin ? <span className="text-[13px] text-white/50">{t("changePin")}</span> : null}
           </div>
         ) : null}
 
         {error ? <p className="mt-4 text-[13px] text-danger">{error}</p> : null}
 
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <button
+        <div className="mt-6 flex flex-wrap items-center gap-2.5">
+          <Pill
             type="submit"
+            variant="primary"
             disabled={!canSave}
-            className="btn-press inline-flex h-12 items-center justify-center gap-2 rounded-btn bg-accent px-6 text-[14px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60"
+            icon={busy ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : undefined}
           >
-            {busy ? <LoaderCircle size={16} className="animate-spin" /> : null}
             {submitLabel ?? (editing ? t("save") : t("createProfile"))}
-          </button>
+          </Pill>
           {onCancel ? (
-            <button
-              type="button"
-              onClick={onCancel}
-              className="btn-press inline-flex h-12 items-center rounded-btn bg-white/10 px-5 text-[14px] font-semibold hover:bg-white/16"
-            >
+            <Pill variant="tonal" onClick={onCancel}>
               {t("cancel")}
-            </button>
+            </Pill>
           ) : null}
           {editing && onDeleted ? (
             confirmDelete ? (
-              <span className="ml-auto flex items-center gap-2 text-[13px] text-muted">
+              <span className="ml-auto flex items-center gap-2 text-[13px] text-white/65">
                 <span className="max-w-[260px]">{t("deleteProfileConfirm", { name: initial.name })}</span>
-                <button
-                  type="button"
-                  onClick={() => void remove()}
-                  disabled={busy}
-                  className="btn-press h-9 rounded-pill bg-danger px-4 text-[13px] font-semibold text-white"
-                >
+                <Pill variant="danger" size="sm" onClick={() => void remove()} disabled={busy}>
                   {t("delete")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  disabled={busy}
-                  className="btn-press h-9 rounded-pill bg-white/10 px-4 text-[13px] font-semibold text-text hover:bg-white/15"
-                >
+                </Pill>
+                <Pill variant="tonal" size="sm" onClick={() => setConfirmDelete(false)} disabled={busy}>
                   {t("cancel")}
-                </button>
+                </Pill>
               </span>
             ) : (
-              <button
-                type="button"
+              <Pill
+                variant="ghost"
+                icon={<Trash2 size={16} strokeWidth={1.75} />}
                 onClick={() => setConfirmDelete(true)}
-                className="ml-auto inline-flex h-10 items-center gap-2 rounded-pill px-3 text-[13px] text-dim hover:bg-white/8 hover:text-text"
+                className="ml-auto text-white/55 hover:bg-danger/15 hover:text-danger"
               >
-                <Trash2 size={15} />
                 {t("deleteProfile")}
-              </button>
+              </Pill>
             )
           ) : null}
         </div>

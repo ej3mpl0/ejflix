@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AddonCatalog, Movie } from "../lib/types";
 import { api } from "../lib/api";
-import { metaToMovie } from "../lib/addons";
+import { metaFullToMovie, metaToMovie } from "../lib/addons";
 import { useSettings } from "../lib/settings-context";
 
 const PER_CATALOG = 4;
@@ -50,6 +50,38 @@ export function useAddonFeatured(): { featured: Movie[]; catalogs: number | null
           for (const page of pages) if (page[i]) out.push(page[i]);
         }
         setFeatured(out);
+
+        // Catalog listings from third-party addons (e.g. TMDB) often omit `logo` and
+        // `imdb_id`. Resolve full metadata in the background for slides missing a logo so
+        // the hero displays their real clearlogo instead of plain text.
+        const missing = out.filter((item) => !item.logoUrl && item.external);
+        if (missing.length) {
+          void Promise.all(
+            missing.map(async (item) => {
+              const ext = item.external!;
+              const full = await api.addonMeta(ext.type, ext.metaId).catch(() => null);
+              if (!full || !alive) return;
+              const enriched = metaFullToMovie(full);
+              if (!enriched.logoUrl) return;
+              setFeatured((prev) =>
+                prev.map((slide) =>
+                  slide.id === item.id
+                    ? {
+                        ...slide,
+                        logoUrl: slide.logoUrl ?? enriched.logoUrl,
+                        overview: slide.overview ?? enriched.overview,
+                        runtimeTicks: slide.runtimeTicks ?? enriched.runtimeTicks,
+                        communityRating: slide.communityRating ?? enriched.communityRating,
+                        external: slide.external
+                          ? { ...slide.external, imdb: slide.external.imdb ?? enriched.external?.imdb ?? null }
+                          : slide.external,
+                      }
+                    : slide,
+                ),
+              );
+            }),
+          );
+        }
       })
       .catch(() => {
         if (alive) {

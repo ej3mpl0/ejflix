@@ -31,7 +31,7 @@ export function MultiviewBar({
   return (
     <div
       className={cn(
-        "absolute top-[76px] left-1/2 z-20 flex max-w-[calc(100vw-48px)] -translate-x-1/2 items-center gap-1.5 rounded-pill bg-black/55 p-1.5 backdrop-blur-md transition-opacity duration-200",
+        "absolute top-[76px] left-1/2 z-20 flex max-w-[calc(100vw-48px)] -translate-x-1/2 items-center gap-1.5 rounded-pill bg-black/55 p-1.5 shadow-[0_12px_32px_rgb(0_0_0_/_0.45),0_0_0_1px_oklch(1_0_0_/_0.1)] backdrop-blur-md transition-opacity duration-200",
         visible ? "opacity-100" : "pointer-events-none opacity-0",
       )}
       role="radiogroup"
@@ -48,11 +48,11 @@ export function MultiviewBar({
           title={t("multiviewAudio", { name: cell.name })}
           onClick={() => pick(index)}
           className={cn(
-            "flex h-9 min-w-0 items-center gap-2 rounded-pill pr-3.5 pl-1.5 text-[13px] font-medium transition-colors",
-            index === active ? "bg-white text-black" : "text-white/80 hover:bg-white/12 hover:text-white",
+            "btn-press relative flex h-9 min-w-0 items-center gap-2 rounded-pill pl-1.5 text-[13px] font-medium after:absolute after:-inset-y-0.5 after:inset-x-0",
+            index === active ? "bg-white pr-3 text-black" : "pr-3.5 text-white/80 hover:bg-white/12 hover:text-white",
           )}
         >
-          <span className="grid h-6 w-8 shrink-0 place-items-center overflow-hidden rounded-md bg-black/30 p-0.5">
+          <span className="img-outline grid h-6 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-black/30 p-0.5">
             {cell.logo ? (
               <img src={cell.logo} alt="" className="max-h-full max-w-full object-contain" />
             ) : (
@@ -60,7 +60,7 @@ export function MultiviewBar({
             )}
           </span>
           <span className="max-w-[160px] truncate">{cell.name}</span>
-          {index === active ? <Volume2 size={14} className="shrink-0" aria-hidden /> : null}
+          {index === active ? <Volume2 size={14} strokeWidth={1.75} className="shrink-0" aria-hidden /> : null}
         </button>
       ))}
     </div>

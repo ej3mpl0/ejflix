@@ -3,7 +3,8 @@ import { Clapperboard, Globe, ListPlus, ListVideo, Play, RotateCcw, Shuffle } fr
 import type { Movie, PersonRef } from "../lib/types";
 import type { DetailsRoute } from "../lib/view-stack";
 import { api } from "../lib/api";
-import { externalRefForJellyfin } from "../lib/addons";
+import { externalRefForJellyfin, metahubLogoUrl } from "../lib/addons";
+import { TitleLogo } from "../components/TitleLogo";
 import { cn, episodeCode, formatClock, ticksToSeconds } from "../lib/format";
 import { chapterImageUrl, hasChapterImages } from "../lib/trickplay";
 import { useDominantColor } from "../lib/dominant-color";
@@ -292,27 +293,23 @@ export function DetailsPage({
               {/* The gutter sits outside the width cap: inside it, a wide window's gutter ate the column. */}
               <div className="relative w-full px-page pt-28 pb-10">
                 <div className="max-w-[680px]">
-                  {movie.logoUrl ? (
-                    <img
-                      src={movie.logoUrl}
-                      alt={movie.name}
-                      className="enter mb-6 max-h-[110px] max-w-[60%] object-contain object-left drop-shadow-[0_4px_16px_rgb(0_0_0_/_0.5)]"
-                    />
-                  ) : (
-                    <h1 className="enter mb-3 text-[clamp(36px,5vw,64px)] leading-[1.02] font-extrabold tracking-[-0.02em] [text-wrap:balance]">
-                      {movie.name}
-                    </h1>
-                  )}
+                  <TitleLogo
+                    key={movie.id}
+                    name={movie.name}
+                    urls={[localized?.logo, movie.logoUrl, metahubLogoUrl(movie.providerIds?.Imdb)]}
+                    imgClassName="enter mb-6 max-h-[110px] max-w-[min(420px,65%)] object-contain object-left drop-shadow-[0_4px_16px_rgb(0_0_0_/_0.5)]"
+                    headingClassName="enter mb-3 text-[clamp(36px,5vw,64px)] leading-[1.02] font-extrabold tracking-[-0.02em] [text-wrap:balance]"
+                  />
                   <MetaChips movie={movie} seasons={isSeries ? seasons.length : undefined} className="enter enter-d1 mb-3" />
                   {overview ? (
                     <div className="enter enter-d1 mb-6 max-w-[56ch]">
-                      <p className={cn("text-[15px] leading-[1.6] text-text/74", !expanded && "line-clamp-3")}>{overview}</p>
+                      <p className={cn("text-[15px] font-normal leading-[1.6] tracking-normal text-white/75", !expanded && "line-clamp-3")}>{overview}</p>
                       {overview.length > 240 ? (
                         <button
                           type="button"
                           aria-expanded={expanded}
                           onClick={() => setExpanded((v) => !v)}
-                          className="mt-1 text-[13px] font-semibold text-text hover:underline"
+                          className="mt-0.5 inline-flex min-h-10 items-center text-[13px] font-semibold text-text hover:underline"
                         >
                           {expanded ? t("less") : t("more")}
                         </button>
@@ -326,7 +323,7 @@ export function DetailsPage({
                       pill
                       size="lg"
                       className="btn-play"
-                      icon={<Play size={18} fill="currentColor" />}
+                      icon={<Play size={20} fill="currentColor" />}
                       onClick={play}
                       disabled={isSeries && !startEpisode}
                     >
@@ -335,37 +332,37 @@ export function DetailsPage({
                     {resume ? (
                       <IconPill
                         label={t("startOver")}
-                        icon={<RotateCcw size={18} />}
+                        icon={<RotateCcw size={20} strokeWidth={1.75} />}
                         onClick={() => onPlay({ ...movie, playbackPositionTicks: 0 })}
                       />
                     ) : null}
                     <WatchTogetherButton onPlay={play} disabled={isSeries && !startEpisode} />
                     <FavoriteButton movie={movie} variant="round" />
-                    <IconPill label={t("listsButton")} icon={<ListPlus size={19} />} onClick={() => openPicker(movie)} />
+                    <IconPill label={t("listsButton")} icon={<ListPlus size={20} strokeWidth={1.75} />} onClick={() => openPicker(movie)} />
                     <WatchedButton movie={movie} variant="round" />
                     {isSeries && seasons.length ? (
                       <>
                         <IconPill
                           label={t("playAll")}
                           title={`${t("playAll")}: ${t("playAllHint")}`}
-                          icon={<ListVideo size={19} />}
+                          icon={<ListVideo size={20} strokeWidth={1.75} />}
                           disabled={starting != null}
                           onClick={() => begin("all")}
                         />
                         <IconPill
                           label={t("shuffle")}
                           title={`${t("shuffle")}: ${t("shuffleHint")}`}
-                          icon={<Shuffle size={18} />}
+                          icon={<Shuffle size={20} strokeWidth={1.75} />}
                           disabled={starting != null}
                           onClick={() => begin("shuffle")}
                         />
                       </>
                     ) : null}
                     {trailer ? (
-                      <IconPill label={t("trailer")} icon={<Clapperboard size={18} />} onClick={() => setShowTrailer(true)} />
+                      <IconPill label={t("trailer")} icon={<Clapperboard size={20} strokeWidth={1.75} />} onClick={() => setShowTrailer(true)} />
                     ) : null}
                     {onlineRef ? (
-                      <IconPill label={t("onlineSources")} icon={<Globe size={18} />} onClick={() => openOnline(movie)} />
+                      <IconPill label={t("onlineSources")} icon={<Globe size={20} strokeWidth={1.75} />} onClick={() => openOnline(movie)} />
                     ) : null}
                   </div>
                   {startError ? <p className="mt-3 text-[13px] text-danger" role="alert">{startError}</p> : null}
@@ -391,15 +388,15 @@ export function DetailsPage({
               {isSeries ? (
                 <section>
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-                    <h2 className="text-[18px] font-semibold">{t("episodes")}</h2>
+                    <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-white/95">{t("episodes")}</h2>
                     {currentSeason ? (
                       <div className="flex items-center gap-3">
                         {currentSeason.unplayedCount ? (
-                          <span className="text-[13px] text-dim tabular">
+                          <span className="text-[13px] font-normal tracking-normal text-white/55 tabular">
                             {t("unwatchedCount", { n: currentSeason.unplayedCount })}
                           </span>
                         ) : null}
-                        <WatchedButton movie={currentSeason} scope="season" className="h-9 text-[13px]" />
+                        <WatchedButton movie={currentSeason} scope="season" pill className="h-10 text-[13px]" />
                       </div>
                     ) : null}
                   </div>
@@ -407,11 +404,11 @@ export function DetailsPage({
                     <SeasonChips seasons={seasons} value={seasonId} onChange={setSeasonId} />
                   </div>
                   {listError ? (
-                    <div className="flex flex-wrap items-center gap-4 rounded-btn bg-surface px-5 py-4">
+                    <div className="card-depth flex flex-wrap items-center gap-4 rounded-card bg-surface px-5 py-4">
                       <p className="min-w-0 flex-1 text-sm text-muted">
                         {t("cannotConnect")} <span className="text-dim">· {listError}</span>
                       </p>
-                      <Pill variant="tonal" icon={<RotateCcw size={14} />} onClick={() => setReload((n) => n + 1)}>
+                      <Pill variant="tonal" icon={<RotateCcw size={16} strokeWidth={1.75} />} onClick={() => setReload((n) => n + 1)}>
                         {t("retry")}
                       </Pill>
                     </div>
@@ -449,7 +446,7 @@ export function DetailsPage({
 
               {chapters.length ? (
                 <section>
-                  <h2 className="mb-4 text-[18px] font-semibold">{t("chapters")}</h2>
+                  <h2 className="mb-4 text-[20px] font-semibold tracking-[-0.02em] text-white/95">{t("chapters")}</h2>
                   <ScrollRow gap="gap-3" className="snap-x pb-1">
                     {chapters.map((chapter) => {
                       const image = chapterImageUrl(movie.id, chapter);
@@ -461,7 +458,7 @@ export function DetailsPage({
                           onClick={() =>
                             onPlay({ ...movie, playbackPositionTicks: Math.round(chapter.startSeconds * 10_000_000) })
                           }
-                          className="group/ch w-[168px] shrink-0 snap-start text-left"
+                          className="btn-press group/ch w-[168px] shrink-0 snap-start text-left"
                           aria-label={`${name} · ${formatClock(chapter.startSeconds)}`}
                         >
                           <div className="img-outline relative aspect-video w-full overflow-hidden rounded-poster bg-panel">

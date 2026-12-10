@@ -138,7 +138,7 @@ export function Timeline({
         onSeekTo(seconds);
       }}
       data-dragging={drag != null}
-      className={`group/bar relative mb-3 h-1 rounded-full bg-white/20 transition-[height] duration-150 select-none touch-none before:absolute before:inset-x-0 before:-top-3 before:-bottom-3 before:content-[''] hover:h-1.5 data-[dragging=true]:h-1.5 ${
+      className={`group/bar relative mb-3 h-1 rounded-full bg-white/20 transition-[height] duration-150 select-none touch-none before:absolute before:inset-x-0 before:-top-6 before:-bottom-3 before:content-[''] hover:h-1.5 data-[dragging=true]:h-1.5 ${
         interactive ? "cursor-pointer" : "cursor-default"
       }`}
       onPointerDown={(e) => {

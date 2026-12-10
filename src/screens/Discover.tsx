@@ -14,6 +14,7 @@ import { EmptyState } from "../components/EmptyState";
 import { LoadMoreButton } from "../components/LoadMoreButton";
 import { cn } from "../lib/format";
 import { PersonFilter } from "../components/PersonFilter";
+import { Pill } from "../components/Pill";
 import { useParental } from "../lib/parental";
 
 type Source = "all" | "server" | "online";
@@ -453,8 +454,10 @@ export function Discover({
           <span className="tabular">{more ? t("discoverCountMore", { n: visible.length }) : t("discoverCount", { n: visible.length })}</span>
         ) : null}
         {filtered ? (
-          <button
-            type="button"
+          <Pill
+            variant="ghost"
+            className="ml-auto"
+            icon={<X size={16} strokeWidth={1.75} />}
             onClick={() => {
               setGenre(null);
               setYear(null);
@@ -462,11 +465,9 @@ export function Discover({
               setMinRating(null);
               setPerson(null);
             }}
-            className="btn-press ml-auto inline-flex h-9 items-center gap-1.5 rounded-pill px-3 text-[14px] font-semibold text-text hover:bg-white/8"
           >
-            <X size={14} />
             {t("clearFilters")}
-          </button>
+          </Pill>
         ) : null}
       </div>
       {person && hasAddons && activeSource === "all" ? <p className="-mt-2 mb-5 text-[12px] text-dim">{t("personServerOnly")}</p> : null}
@@ -505,7 +506,7 @@ export function Discover({
         </>
       ) : (
         <EmptyState
-          icon={<SearchX size={26} />}
+          icon={<SearchX size={24} strokeWidth={1.75} />}
           title={t("noDiscoverResults")}
           hint={!hasServer && !hasAddons ? t("noAddonsYetHint") : undefined}
           action={

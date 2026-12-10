@@ -4,6 +4,7 @@ import { partyApi, type PartyStatus } from "../lib/party";
 import { cn } from "../lib/format";
 import { useI18n } from "../lib/locale-context";
 import { Avatar } from "./Avatar";
+import { Pill } from "./Pill";
 import { Toggle } from "./settings/Toggle";
 
 /** The code with a copy button, big enough to read out over a call. */
@@ -31,14 +32,19 @@ export function PartyCode({ code }: { code: string }) {
         <span className="min-w-0 flex-1 truncate font-mono text-[20px] font-semibold tracking-[0.06em] text-text select-all tabular">
           {code}
         </span>
-        <button
-          type="button"
+        <Pill
+          variant="tonal"
+          size="md"
           onClick={() => void copy()}
-          className="btn-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[13px] font-medium text-text hover:bg-white/16"
+          icon={
+            <span className="relative grid h-4 w-4 place-items-center">
+              <Check size={16} strokeWidth={2} className={cn("icon-swap absolute text-success", copied ? "icon-swap-on" : "icon-swap-off")} />
+              <Copy size={16} strokeWidth={1.75} className={cn("icon-swap absolute", copied ? "icon-swap-off" : "icon-swap-on")} />
+            </span>
+          }
         >
-          {copied ? <Check size={15} className="text-accent" /> : <Copy size={15} />}
           {copied ? t("partyCopied") : t("partyCopy")}
-        </button>
+        </Pill>
       </div>
     </div>
   );
@@ -58,16 +64,16 @@ export function PartyPhase({ status }: { status: PartyStatus }) {
   return (
     <p className={cn("flex items-center gap-2 text-[12px]", waiting || status.hostAway ? "text-warning" : "text-dim")} role="status">
       {waiting ? (
-        <LoaderCircle size={13} className="animate-spin" />
+        <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin" />
       ) : status.hostAway ? (
-        <WifiOff size={13} />
+        <WifiOff size={14} strokeWidth={1.75} />
       ) : (
         <span className="h-2 w-2 rounded-full bg-success" />
       )}
       <span className="min-w-0 truncate">{text}</span>
       {status.private && !waiting ? (
         <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-dim" title={t("partyPrivate")}>
-          <Lock size={12} />
+          <Lock size={14} strokeWidth={1.75} />
         </span>
       ) : null}
     </p>
@@ -101,7 +107,7 @@ export function PartyInfo({ status, onLeft }: { status: PartyStatus; onLeft?: ()
         </label>
       ) : null}
       <div>
-        <p className="mb-2 text-[13px] font-semibold text-muted">
+        <p className="tabular mb-2 text-[13px] font-semibold text-muted">
           {t("partyMembers", { n: status.members.length })}
         </p>
         <ul className="space-y-1">
@@ -113,8 +119,8 @@ export function PartyInfo({ status, onLeft }: { status: PartyStatus; onLeft?: ()
                 {member.id === status.selfId ? <span className="text-dim"> ({t("partyYou")})</span> : null}
               </span>
               {member.host ? (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
-                  <Crown size={11} />
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent/15 pl-1.5 pr-2 py-0.5 text-[11px] font-semibold text-accent">
+                  <Crown size={14} strokeWidth={1.75} />
                   {t("partyHostBadge")}
                 </span>
               ) : null}
@@ -122,17 +128,14 @@ export function PartyInfo({ status, onLeft }: { status: PartyStatus; onLeft?: ()
           ))}
         </ul>
       </div>
-      <button
-        type="button"
+      <Pill
+        variant={status.host ? "danger" : "tonal"}
+        className="w-full"
+        icon={<LogOut size={16} strokeWidth={1.75} />}
         onClick={leave}
-        className={cn(
-          "btn-press inline-flex h-10 w-full items-center justify-center gap-2 rounded-btn text-[14px] font-semibold",
-          status.host ? "bg-danger text-white hover:bg-[color-mix(in_oklab,var(--color-danger)_88%,white)]" : "bg-white/10 text-text hover:bg-white/16",
-        )}
       >
-        <LogOut size={16} />
         {status.host ? t("partyEnd") : t("partyLeave")}
-      </button>
+      </Pill>
     </div>
   );
 }

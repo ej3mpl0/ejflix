@@ -106,7 +106,7 @@ export function Login({
       footer={
         <>
           {onBack ? (
-            <Pill variant="tonal" size="lg" className="mr-auto" icon={<ArrowLeft size={17} />} onClick={onBack}>
+            <Pill variant="tonal" size="lg" className="mr-auto" icon={<ArrowLeft size={20} strokeWidth={1.75} />} onClick={onBack}>
               {t("back")}
             </Pill>
           ) : null}
@@ -116,7 +116,7 @@ export function Login({
             type="submit"
             form="server-form"
             disabled={!found || busy || (onSignedIn != null && !name)}
-            icon={busy ? <LoaderCircle size={17} className="animate-spin" /> : undefined}
+            icon={busy ? <LoaderCircle size={20} strokeWidth={1.75} className="animate-spin" /> : undefined}
           >
             {onSignedIn ? t("signInAction") : t("connect")}
           </Pill>
@@ -150,7 +150,7 @@ export function Login({
           ) : found ? (
             <>
               <span className="grid h-5 w-5 place-items-center rounded-full bg-text text-base">
-                <Check size={13} strokeWidth={3} />
+                <Check size={14} strokeWidth={2.5} />
               </span>
               {t("serverFound", { name: found.serverName, version: found.version })}
             </>
@@ -184,7 +184,7 @@ export function Login({
                     >
                       <span
                         className={cn(
-                          "rounded-full ring-offset-[3px] ring-offset-base transition-[box-shadow,filter] duration-150",
+                          "rounded-full ring-offset-[3px] ring-offset-base transition-[box-shadow,filter,transform] duration-150 group-active:scale-[0.96]",
                           on ? "ring-2 ring-text" : "brightness-75 group-hover:brightness-100",
                         )}
                       >
@@ -208,11 +208,11 @@ export function Login({
                 >
                   <span
                     className={cn(
-                      "grid h-16 w-16 place-items-center rounded-full border-2 border-dashed text-muted transition-colors",
+                      "grid h-16 w-16 place-items-center rounded-full border-2 border-dashed text-muted transition-[border-color,color,transform] duration-150 group-active:scale-[0.96]",
                       manual ? "border-text text-text" : "border-line group-hover:border-white/40",
                     )}
                   >
-                    <UserPlus size={22} />
+                    <UserPlus size={24} strokeWidth={1.75} />
                   </span>
                   <span className={cn("text-[14px] font-semibold", manual ? "text-text" : "text-muted")}>{t("otherUser")}</span>
                 </button>

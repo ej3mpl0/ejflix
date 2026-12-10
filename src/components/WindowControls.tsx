@@ -41,27 +41,33 @@ export function WindowControls() {
   };
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full min-h-10">
       <button
-        className="grid h-full w-[46px] place-items-center text-text/80 hover:bg-white/10"
+        type="button"
+        className="grid h-full min-h-10 w-[46px] place-items-center text-text/80 transition-colors duration-150 hover:bg-white/10"
         onClick={() => act(() => getCurrentWindow().minimize())}
         aria-label={t("minimize")}
       >
-        <Minus size={14} />
+        <Minus size={14} strokeWidth={1.75} />
       </button>
       <button
-        className="grid h-full w-[46px] place-items-center text-text/80 hover:bg-white/10"
+        type="button"
+        className="grid h-full min-h-10 w-[46px] place-items-center text-text/80 transition-colors duration-150 hover:bg-white/10"
         onClick={() => act(() => getCurrentWindow().toggleMaximize())}
         aria-label={maximized ? t("restore") : t("maximize")}
       >
-        {maximized ? <Copy size={12} /> : <Square size={12} />}
+        <span className="relative grid h-3.5 w-3.5 place-items-center">
+          <Copy size={14} strokeWidth={1.75} className={`icon-swap absolute ${maximized ? "icon-swap-on" : "icon-swap-off"}`} />
+          <Square size={14} strokeWidth={1.75} className={`icon-swap absolute ${maximized ? "icon-swap-off" : "icon-swap-on"}`} />
+        </span>
       </button>
       <button
-        className="grid h-full w-[46px] place-items-center text-text/80 hover:bg-[#E81123] hover:text-white"
+        type="button"
+        className="grid h-full min-h-10 w-[46px] place-items-center text-text/80 transition-colors duration-150 hover:bg-[#E81123] hover:text-white"
         onClick={() => act(() => getCurrentWindow().close())}
         aria-label={t("close")}
       >
-        <X size={14} />
+        <X size={14} strokeWidth={1.75} />
       </button>
     </div>
   );

@@ -51,12 +51,12 @@ export function ProgrammeDialog({
         type="button"
         onClick={onClose}
         aria-label={t("close")}
-        className="icon-hit absolute top-4 right-4 grid h-8 w-8 place-items-center rounded-full text-dim hover:bg-white/10 hover:text-text"
+        className="btn-press absolute top-3 right-3 grid h-10 w-10 place-items-center rounded-full text-dim hover:bg-white/10 hover:text-text"
       >
-        <X size={16} />
+        <X size={16} strokeWidth={1.75} />
       </button>
       <div className="mb-4 flex items-center gap-3 pr-10">
-        <span className="grid h-10 w-14 shrink-0 place-items-center overflow-hidden rounded-md bg-white/6 p-1">
+        <span className="img-outline grid h-10 w-14 shrink-0 place-items-center overflow-hidden rounded-md bg-white/6 p-1">
           {channel.logo ? (
             <img src={channel.logo} alt="" className="max-h-full max-w-full object-contain" />
           ) : (
@@ -83,20 +83,26 @@ export function ProgrammeDialog({
           <Pill
             variant={reminded ? "tonal" : "primary"}
             data-autofocus
-            icon={reminded ? <BellOff size={16} /> : <Bell size={16} />}
+            icon={
+              <span className="relative grid h-4 w-4 place-items-center">
+                <BellOff size={16} strokeWidth={1.75} className={`icon-swap absolute ${reminded ? "icon-swap-on" : "icon-swap-off"}`} />
+                <Bell size={16} strokeWidth={1.75} className={`icon-swap absolute ${reminded ? "icon-swap-off" : "icon-swap-on"}`} />
+              </span>
+            }
             onClick={() => onToggleReminder(!reminded)}
           >
             {reminded ? t("reminderCancel") : t("remindMe")}
           </Pill>
         ) : null}
         {aired && archived ? (
-          <Pill variant="primary" data-autofocus icon={<History size={16} />} onClick={onCatchup}>
+          <Pill variant="primary" data-autofocus icon={<History size={16} strokeWidth={1.75} />} onClick={onCatchup}>
             {t("catchupWatch")}
           </Pill>
         ) : null}
         <Pill
           variant={upcoming || (aired && archived) ? "tonal" : "primary"}
-          icon={aired || upcoming ? <Tv size={16} /> : <Play size={16} fill="currentColor" />}
+          className={aired || upcoming ? undefined : "btn-play"}
+          icon={aired || upcoming ? <Tv size={16} strokeWidth={1.75} /> : <Play size={16} fill="currentColor" />}
           onClick={onPlayLive}
         >
           {t("watchLive")}

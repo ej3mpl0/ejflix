@@ -6,6 +6,7 @@ import { errorText } from "../lib/errors";
 import { cn } from "../lib/format";
 import { fileName, isMediaPath, localMovie, parentDir } from "../lib/media-file";
 import { useI18n } from "../lib/locale-context";
+import { Pill } from "../components/Pill";
 import type { Movie } from "../lib/types";
 
 type RecentFile = { path: string; name: string; at: number };
@@ -199,11 +200,11 @@ export function LocalPlayer({
             <span className="mt-2 text-[14px] text-muted">{t("localPlayerFormats")}</span>
             <span
               className={cn(
-                "mt-7 inline-flex h-12 items-center gap-2.5 rounded-pill bg-accent px-6 text-[15px] font-semibold text-on-accent transition-opacity duration-150 group-hover:bg-accent-hover",
+                "mt-7 inline-flex h-12 items-center gap-2.5 rounded-pill bg-accent pr-7 pl-6 text-[15px] font-semibold text-on-accent transition-[opacity,background-color] duration-150 group-hover:bg-accent-hover",
                 over && "opacity-0",
               )}
             >
-              <FolderOpen size={18} />
+              <FolderOpen size={20} strokeWidth={1.75} />
               {t("localPlayerChoose")}
             </span>
           </span>
@@ -212,33 +213,33 @@ export function LocalPlayer({
         <aside className="min-w-0 space-y-9">
           {last ? (
             <section>
-              <h2 className="mb-3 text-[19px] font-semibold">{t("localPlayerContinue")}</h2>
-              <div className="rounded-card bg-surface p-5">
+              <h2 className="mb-3 text-[20px] font-semibold tracking-[-0.02em] text-white/95">{t("localPlayerContinue")}</h2>
+              <div className="card-depth rounded-card bg-surface p-5">
                 <div className="flex items-start gap-3">
                   <TypeBadge name={last.name} large />
                   <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-[15px] leading-snug font-semibold break-words" title={last.path}>
+                    <p className="line-clamp-2 text-[15px] leading-snug font-medium tracking-[-0.01em] text-white/92 break-words" title={last.path}>
                       {last.name}
                     </p>
-                    <p className="mt-1 truncate text-[13px] text-muted">{parentDir(last.path)}</p>
-                    <p className="mt-0.5 text-[13px] text-dim">{relativeTime(last.at, locale)}</p>
+                    <p className="mt-1 truncate text-[13px] font-normal tracking-normal text-white/55">{parentDir(last.path)}</p>
+                    <p className="tabular mt-0.5 text-[13px] font-normal tracking-normal text-white/55">{relativeTime(last.at, locale)}</p>
                   </div>
                 </div>
-                <button
-                  type="button"
+                <Pill
+                  variant="primary"
+                  className="btn-play mt-4 h-11 w-full"
+                  icon={<Play size={16} fill="currentColor" />}
                   onClick={() => void playPaths([last.path])}
-                  className="btn-press btn-play mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-pill bg-accent text-[14.5px] font-semibold text-on-accent hover:bg-accent-hover"
                 >
-                  <Play size={16} fill="currentColor" />
                   {t("play")}
-                </button>
+                </Pill>
               </div>
             </section>
           ) : null}
 
           {older.length ? (
             <section>
-              <h2 className="mb-2 text-[19px] font-semibold">{t("localPlayerRecent")}</h2>
+              <h2 className="mb-2 text-[20px] font-semibold tracking-[-0.02em] text-white/95">{t("localPlayerRecent")}</h2>
               <div className="-mx-2">
                 {older.map((item) => (
                   <FileRow
@@ -256,7 +257,7 @@ export function LocalPlayer({
           ) : null}
 
           {!last ? (
-            <p className="rounded-card bg-surface p-5 text-[14px] leading-[1.55] text-muted">{t("localPlayerEmpty")}</p>
+            <p className="card-depth rounded-card bg-surface p-5 text-[14px] leading-[1.55] text-muted">{t("localPlayerEmpty")}</p>
           ) : null}
         </aside>
       </div>
@@ -281,11 +282,11 @@ function TypeBadge({ name, large = false }: { name: string; large?: boolean }) {
     <span
       aria-hidden
       className={cn(
-        "grid shrink-0 place-items-center rounded-[10px] bg-panel font-display font-bold text-muted",
+        "grid shrink-0 place-items-center rounded-lg bg-panel font-display font-bold text-muted",
         large ? "h-12 w-12 text-[12px]" : "h-10 w-10 text-[11px]",
       )}
     >
-      {ext || <FileVideo size={18} />}
+      {ext || <FileVideo size={large ? 20 : 16} strokeWidth={1.75} />}
     </span>
   );
 }
@@ -307,16 +308,16 @@ function FileRow({
 }) {
   const { t } = useI18n();
   return (
-    <div className="group/file flex items-center gap-3 rounded-xl px-2 py-2 transition-colors duration-150 hover:bg-surface">
-      <button type="button" onClick={onPlay} aria-label={`${t("play")} ${label}`} className="relative shrink-0">
+    <div className="group/file flex items-center gap-3 rounded-2xl p-2 transition-colors duration-150 hover:bg-surface">
+      <button type="button" onClick={onPlay} aria-label={`${t("play")} ${label}`} className="btn-press relative shrink-0">
         <TypeBadge name={name} />
-        <span className="absolute inset-0 grid place-items-center rounded-[10px] bg-accent text-on-accent opacity-0 transition-opacity duration-150 group-hover/file:opacity-100">
-          <Play size={15} fill="currentColor" className="translate-x-px" />
+        <span className="btn-play absolute inset-0 grid place-items-center rounded-lg bg-accent text-on-accent opacity-0 transition-opacity duration-150 group-hover/file:opacity-100">
+          <Play size={16} fill="currentColor" />
         </span>
       </button>
       <button type="button" onClick={onPlay} className="min-w-0 flex-1 text-left" title={title}>
-        <p className="truncate text-[14.5px] font-semibold text-text">{label}</p>
-        {hint ? <p className="truncate text-[13px] text-muted">{hint}</p> : null}
+        <p className="truncate text-[15px] font-medium tracking-[-0.01em] text-white/92">{label}</p>
+        {hint ? <p className="tabular truncate text-[13px] text-white/55">{hint}</p> : null}
       </button>
       {onRemove ? (
         <button
@@ -324,9 +325,9 @@ function FileRow({
           onClick={onRemove}
           aria-label={t("localPlayerRemove")}
           title={t("localPlayerRemove")}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-dim opacity-0 hover:bg-white/10 hover:text-text group-hover/file:opacity-100 focus-visible:opacity-100"
+          className="btn-press grid h-10 w-10 shrink-0 place-items-center rounded-full text-dim opacity-0 hover:bg-white/10 hover:text-text group-hover/file:opacity-100 focus-visible:opacity-100"
         >
-          <X size={15} />
+          <X size={16} strokeWidth={1.75} />
         </button>
       ) : null}
     </div>

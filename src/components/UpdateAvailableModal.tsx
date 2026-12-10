@@ -5,6 +5,7 @@ import { cn } from "../lib/format";
 import { useI18n } from "../lib/locale-context";
 import { formatBytes, useUpdate } from "../lib/update-context";
 import { Dialog } from "./Dialog";
+import { Pill } from "./Pill";
 
 type Block = { kind: "heading" | "bullet" | "text"; text: string };
 
@@ -64,7 +65,7 @@ export function UpdateAvailableModal() {
       </p>
 
       {blocks.length ? (
-        <div className="mb-6 max-h-[min(220px,30vh)] overflow-y-auto rounded-btn bg-black/25 px-4 py-3 text-[14px] leading-[1.55] text-muted">
+        <div className="mb-6 max-h-[min(220px,30vh)] overflow-y-auto rounded-lg bg-black/25 px-4 py-3 text-[14px] leading-[1.55] text-muted">
           {blocks.map((block, i) =>
             block.kind === "heading" ? (
               <p key={i} className={cn("text-[13px] font-semibold text-muted", i > 0 && "mt-3")}>
@@ -87,7 +88,7 @@ export function UpdateAvailableModal() {
           type="button"
           disabled={working}
           onClick={() => void downloadAndInstall()}
-          className="btn-press relative flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-btn bg-accent text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-progress"
+          className="btn-press relative flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-pill bg-accent text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-progress"
         >
           {working ? (
             <span
@@ -96,20 +97,15 @@ export function UpdateAvailableModal() {
               style={{ width: `${phase === "installing" ? 100 : percent}%` }}
             />
           ) : null}
-          <span className="relative flex items-center gap-2">
-            {working ? <LoaderCircle size={16} className="animate-spin" /> : <Download size={16} />}
+          <span className="tabular relative flex items-center gap-2">
+            {working ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <Download size={16} strokeWidth={1.75} />}
             {primaryLabel}
           </span>
         </button>
       ) : (
-        <button
-          type="button"
-          onClick={openRelease}
-          className="btn-press flex h-12 w-full items-center justify-center gap-2 rounded-btn bg-accent text-sm font-semibold text-on-accent hover:bg-accent-hover"
-        >
-          <ExternalLink size={16} />
+        <Pill variant="primary" size="lg" className="w-full" icon={<ExternalLink size={16} strokeWidth={1.75} />} onClick={openRelease}>
           {t("updateViewGithub")}
-        </button>
+        </Pill>
       )}
       <p className="mt-2 text-center text-[12px] text-dim">
         {installError ? (
@@ -121,17 +117,17 @@ export function UpdateAvailableModal() {
         )}
       </p>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[13px]">
-        <button type="button" onClick={openRelease} className="text-muted hover:text-text">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+        <Pill variant="ghost" size="md" onClick={openRelease} className="px-3 text-[13px] font-medium text-muted">
           {t("updateViewGithub")}
-        </button>
-        <div className="flex flex-wrap gap-x-4 gap-y-2">
-          <button type="button" disabled={working} onClick={() => void skipVersion()} className="text-dim hover:text-text disabled:opacity-50">
+        </Pill>
+        <div className="flex flex-wrap gap-1">
+          <Pill variant="ghost" size="md" disabled={working} onClick={() => void skipVersion()} className="px-3 text-[13px] font-medium text-dim">
             {t("updateSkipVersion")}
-          </button>
-          <button type="button" disabled={working} onClick={later} className="font-semibold text-text hover:text-accent disabled:opacity-50">
+          </Pill>
+          <Pill variant="ghost" size="md" disabled={working} onClick={later} className="px-3 text-[13px]">
             {t("updateLater")}
-          </button>
+          </Pill>
         </div>
       </div>
     </Dialog>

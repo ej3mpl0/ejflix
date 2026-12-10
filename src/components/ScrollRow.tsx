@@ -11,12 +11,18 @@ export function ScrollRow({
   children,
   className,
   gap = "gap-4",
+  arrowClass,
+  headroom = "md",
   ...aria
 }: {
   children: ReactNode;
   /** Classes of the scroller (padding, snapping). */
   className?: string;
   gap?: string;
+  /** Vertical placement override for the left/right arrows (defaults to centered). */
+  arrowClass?: string;
+  /** Top headroom inside the scroll box so hover scales/rings never clip ("lg" for PosterCard rows). */
+  headroom?: "md" | "lg";
   role?: string;
   "aria-label"?: string;
 }) {
@@ -69,18 +75,31 @@ export function ScrollRow({
       tabIndex={-1}
       onClick={() => scrollBy(dir)}
       className={cn(
-        "absolute top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full border border-white/15 bg-black/70 text-white shadow-[0_6px_18px_rgb(0_0_0_/_0.5)] backdrop-blur-md transition-opacity duration-150 hover:bg-black/85",
+        "btn-press absolute z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-black/70 text-white shadow-[0_6px_18px_rgb(0_0_0_/_0.5),0_0_0_1px_oklch(1_0_0_/_0.15)] backdrop-blur-md transition-[opacity,transform,background-color] duration-150 hover:bg-black/85",
+        arrowClass ?? "top-1/2",
         dir < 0 ? "-left-3" : "-right-3",
         hidden ? "pointer-events-none opacity-0" : "opacity-0 group-hover/strip:opacity-100",
       )}
     >
-      {dir < 0 ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+      {dir < 0 ? <ChevronLeft size={20} /> : <ChevronRight size={20} />}
     </button>
   );
 
   return (
     <div className="group/strip relative">
-      <div ref={scroller} onScroll={scheduleMeasure} className={cn("no-scrollbar flex overflow-x-auto", gap, className)} {...aria}>
+      {/* Negative margin + matching padding gives hover scales, rings and focus outlines headroom inside overflow-x-auto. */}
+      <div
+        ref={scroller}
+        onScroll={scheduleMeasure}
+        className={cn(
+          "no-scrollbar -mx-3 flex overflow-x-auto px-3 scroll-px-3",
+          headroom === "lg" ? "-mt-4 pt-4" : "-mt-2.5 pt-2.5",
+          gap,
+          !edges.end && "row-mask",
+          className,
+        )}
+        {...aria}
+      >
         {children}
       </div>
       {arrow(-1, edges.start)}

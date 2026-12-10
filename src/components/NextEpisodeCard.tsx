@@ -40,8 +40,8 @@ export function NextEpisodeCard({
     <div
       role="status"
       aria-live="polite"
-      className={`slide-in-right absolute bottom-[176px] z-30 w-[384px] rounded-[18px] bg-surface/92 p-3 text-white shadow-[0_16px_40px_rgb(0_0_0_/_0.6),0_0_0_1px_rgb(255_255_255_/_0.1)] backdrop-blur-xl transition-[right] duration-300 ${
-        shifted ? "right-[452px]" : "right-8"
+      className={`slide-in-right absolute right-8 bottom-[176px] z-30 w-[384px] rounded-[22px] bg-surface/92 p-3 text-white shadow-[0_16px_40px_rgb(0_0_0_/_0.6),0_0_0_1px_rgb(255_255_255_/_0.1)] backdrop-blur-xl transition-transform duration-300 ease-std ${
+        shifted ? "-translate-x-[420px]" : "translate-x-0"
       }`}
     >
       <div className="flex gap-3.5">
@@ -60,14 +60,14 @@ export function NextEpisodeCard({
         type="button"
         onClick={onDismiss}
         aria-label={counting ? t("cancelAutoplay") : t("close")}
-        className="absolute top-2.5 right-2.5 grid h-7 w-7 place-items-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+        className="btn-press absolute top-2.5 right-2.5 grid h-8 w-8 place-items-center rounded-full text-white/60 hover:bg-white/10 hover:text-white after:absolute after:top-1/2 after:left-1/2 after:h-10 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2"
       >
-        <X size={15} />
+        <X size={16} strokeWidth={1.75} />
       </button>
       <button
         type="button"
         onClick={onPlay}
-        className="btn-press relative mt-3 flex h-11 w-full items-center justify-center gap-2 overflow-hidden rounded-btn bg-white text-[14.5px] font-semibold text-black hover:bg-white/92"
+        className="btn-press btn-play relative mt-3 flex h-11 w-full items-center justify-center gap-2 overflow-hidden rounded-[10px] bg-white text-[14.5px] font-semibold text-black hover:bg-white/92"
       >
         {counting ? (
           <span aria-hidden className="next-fill absolute inset-0" style={{ animationDuration: `${total}s` }} />

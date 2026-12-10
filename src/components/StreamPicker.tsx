@@ -13,6 +13,7 @@ import { KebabMenu, type MenuAction } from "./KebabMenu";
 import { Select } from "./Select";
 import { Shimmer } from "./Shimmer";
 import { Dialog } from "./Dialog";
+import { Pill } from "./Pill";
 
 /** Resolutions from best to worst, so the filter reads like a quality ladder. */
 const QUALITY_ORDER = ["2160p", "1440p", "1080p", "720p", "576p", "480p", "360p"];
@@ -259,7 +260,7 @@ export function StreamPicker({
     if (view.label.failed) return actions;
     const link = stream.url ?? stream.externalUrl;
     if (link) {
-      actions.push({ id: "copy", label: t("copyLink"), icon: <Link2 size={15} />, onSelect: () => void copy(link) });
+      actions.push({ id: "copy", label: t("copyLink"), icon: <Link2 size={16} strokeWidth={1.75} />, onSelect: () => void copy(link) });
     }
     return actions;
   };
@@ -296,9 +297,9 @@ export function StreamPicker({
           type="button"
           onClick={onClose}
           aria-label={t("close")}
-          className="icon-hit grid h-10 w-10 shrink-0 place-items-center rounded-full bg-panel text-white/80 hover:bg-line"
+          className="btn-press grid h-10 w-10 shrink-0 place-items-center rounded-full bg-panel text-white/80 hover:bg-line hover:text-white"
         >
-          <X size={18} />
+          <X size={20} strokeWidth={1.75} />
         </button>
       </div>
       {views.length ? (
@@ -323,11 +324,11 @@ export function StreamPicker({
                 aria-label={t("filters")}
                 onClick={() => setShowFilters((v) => !v)}
                 className={cn(
-                  "ml-auto inline-flex h-9 items-center gap-1.5 rounded-pill px-3 text-[13px] transition-colors duration-150",
+                  "btn-press ml-auto inline-flex h-10 items-center gap-1.5 rounded-pill pl-3 pr-3.5 text-[13px] font-medium",
                   showFilters || filtering ? "bg-white/12 text-text" : "text-muted hover:bg-white/8 hover:text-text",
                 )}
               >
-                <SlidersHorizontal size={15} />
+                <SlidersHorizontal size={16} strokeWidth={1.75} />
                 {t("filters")}
                 {activeFilters ? (
                   <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[11px] font-semibold text-on-accent tabular">
@@ -343,7 +344,7 @@ export function StreamPicker({
                 label={t("sortBy")}
                 value={sort}
                 onChange={setSort}
-                className="h-9 min-w-[150px] text-[13px]"
+                className="min-w-[150px] text-[13px]"
                 options={[
                   { value: "default", label: t("sortRecommended") },
                   { value: "quality", label: t("sortQuality") },
@@ -355,7 +356,7 @@ export function StreamPicker({
                 label={t("filterAvailability")}
                 value={availability}
                 onChange={setAvailability}
-                className="h-9 min-w-[150px] text-[13px]"
+                className="min-w-[150px] text-[13px]"
                 options={[
                   { value: "", label: t("anyAvailability") },
                   { value: "instant", label: t("streamInstant") },
@@ -367,22 +368,21 @@ export function StreamPicker({
                   label={t("filterLanguage")}
                   value={language}
                   onChange={setLanguage}
-                  className="h-9 min-w-[140px] text-[13px]"
+                  className="min-w-[140px] text-[13px]"
                   options={[{ value: "", label: t("allLanguages") }, ...languages.map((l) => ({ value: l, label: l }))]}
                 />
               ) : null}
               {filtering ? (
-                <button
-                  type="button"
+                <Pill
+                  variant="ghost"
                   onClick={() => {
                     setQuality("");
                     setAvailability("");
                     setLanguage("");
                   }}
-                  className="h-9 rounded-pill px-3 text-[13px] text-muted hover:bg-white/8 hover:text-text"
                 >
                   {t("filterClear")}
-                </button>
+                </Pill>
               ) : null}
             </div>
           ) : null}
@@ -393,7 +393,7 @@ export function StreamPicker({
         {streams == null && !error ? (
           <div className="space-y-2 pt-4">
             {Array.from({ length: 5 }).map((_, i) => (
-              <Shimmer key={i} className="h-[86px] rounded-xl" delay={i * 80} />
+              <Shimmer key={i} className="h-[86px] rounded-card" delay={i * 80} />
             ))}
             <p className="pt-2 text-center text-[13px] text-dim">{t("loadingStreams")}</p>
           </div>
@@ -433,9 +433,9 @@ export function StreamPicker({
                     <div
                       key={`${key}:${i}`}
                       className={cn(
-                        "group/st relative flex items-start rounded-xl bg-panel transition-[background-color,box-shadow] duration-150",
+                        "group/st relative flex items-start rounded-card bg-panel transition-[background-color,box-shadow] duration-150",
                         enabled ? "hover:bg-line" : "opacity-50",
-                        usual && "shadow-[inset_0_0_0_2px_var(--color-text)]",
+                        usual ? "shadow-[inset_0_0_0_2px_var(--color-text)]" : "card-depth",
                       )}
                     >
                       <button
@@ -446,35 +446,35 @@ export function StreamPicker({
                           if (ext && stream.bingeGroup) savePreferred(ext.metaId, stream);
                           onPlay(movie, stream);
                         }}
-                        className="min-w-0 flex-1 px-4 py-3.5 text-left"
+                        className="btn-press min-w-0 flex-1 px-4 py-3.5 text-left"
                       >
                         <span className="flex flex-wrap items-center gap-1.5">
                           {usual ? (
-                            <span className="inline-flex h-[22px] items-center rounded-md bg-accent px-2 text-[11.5px] font-bold text-on-accent">
+                            <span className="inline-flex h-[22px] items-center rounded-md bg-accent px-2 text-[11px] font-bold text-on-accent">
                               {t("usualSource")}
                             </span>
                           ) : null}
                           {view.label.cached ? (
-                            <span className="inline-flex h-[22px] items-center gap-1 rounded-md bg-amber/16 px-2 text-[11.5px] font-bold text-amber">
-                              <Zap size={11} fill="currentColor" />
+                            <span className="inline-flex h-[22px] items-center gap-1 rounded-md bg-amber/16 pl-1.5 pr-2 text-[11px] font-bold text-amber">
+                              <Zap size={14} fill="currentColor" />
                               {t("streamInstant")}
                             </span>
                           ) : view.label.pending ? (
                             <span
                               title={t("streamNeedsFetchHint")}
-                              className="inline-flex h-[22px] items-center rounded-md bg-white/8 px-2 text-[11.5px] font-semibold text-muted"
+                              className="inline-flex h-[22px] items-center rounded-md bg-white/8 px-2 text-[11px] font-semibold text-muted"
                             >
                               {t("streamNeedsFetch")}
                             </span>
                           ) : null}
                           {torrent ? (
-                            <span className="inline-flex h-[22px] items-center gap-1 rounded-md bg-white/12 px-2 text-[11.5px] font-bold text-text">
-                              <Magnet size={11} />
+                            <span className="inline-flex h-[22px] items-center gap-1 rounded-md bg-white/12 pl-1.5 pr-2 text-[11px] font-bold text-text">
+                              <Magnet size={14} strokeWidth={1.75} />
                               {t("torrentBadge")}
                             </span>
                           ) : null}
                           {chips.map((chip) => (
-                            <span key={chip} className="inline-flex h-[22px] items-center rounded-md bg-line px-2 text-[11.5px] font-bold text-text">
+                            <span key={chip} className="inline-flex h-[22px] items-center rounded-md bg-line px-2 text-[11px] font-bold text-text">
                               {chip}
                             </span>
                           ))}
@@ -506,33 +506,33 @@ export function StreamPicker({
         {notices.map((notice) => {
           const page = configure[notice.url];
           return (
-            <div key={notice.url} className={cn("flex items-start gap-3 rounded-xl bg-panel px-4 py-3.5", views.length ? "mt-5" : "my-6")}>
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/10 text-text">
-                <Magnet size={15} />
+            <div key={notice.url} className={cn("card-depth flex items-start gap-3 rounded-card bg-panel px-4 py-3.5", views.length ? "mt-5" : "my-6")}>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-text">
+                <Magnet size={16} strokeWidth={1.75} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-semibold text-text">
+                <p className="tabular text-[14px] font-semibold text-text">
                   {t("torrentOnlyTitle", { addon: notice.name, count: String(notice.count) })}
                 </p>
-                <p className="mt-0.5 text-[12.5px] leading-[1.45] text-muted">{t("torrentOnlyText")}</p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  <button
-                    type="button"
+                <p className="mt-0.5 text-[13px] leading-[1.45] text-muted">{t("torrentOnlyText")}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Pill
+                    variant="primary"
+                    size="md"
+                    icon={<Magnet size={16} strokeWidth={1.75} />}
                     onClick={() => void updateSettings({ torrents: { enabled: true } })}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-pill bg-accent px-3 text-[12.5px] font-semibold text-on-accent hover:bg-accent-hover"
                   >
-                    <Magnet size={13} />
                     {t("torrentsEnable")}
-                  </button>
+                  </Pill>
                   {page ? (
-                    <button
-                      type="button"
+                    <Pill
+                      variant="tonal"
+                      size="md"
+                      icon={<Settings2 size={16} strokeWidth={1.75} />}
                       onClick={() => void api.openExternal(page).catch(() => undefined)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-pill bg-white/10 px-3 text-[12.5px] font-medium text-text hover:bg-white/16"
                     >
-                      <Settings2 size={13} />
                       {t("configureAddon")}
-                    </button>
+                    </Pill>
                   ) : null}
                 </div>
               </div>

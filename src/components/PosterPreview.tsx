@@ -39,7 +39,13 @@ export function PosterPreview({
   onDismiss?: () => void;
 }) {
   const { t } = useI18n();
-  const overview = useLocalizedInfo(movie)?.overview ?? movie.overview;
+  const localized = useLocalizedInfo(movie);
+  const overview = localized?.overview ?? movie.overview;
+  const [failedLogos, setFailedLogos] = useState<string[]>([]);
+  const logoCandidates = [localized?.logo, movie.logoUrl].filter(
+    (url, i, all): url is string => Boolean(url) && all.indexOf(url) === i,
+  );
+  const logoUrl = logoCandidates.find((url) => !failedLogos.includes(url)) ?? null;
   const runtime = formatRuntime(movie.runtimeTicks);
   const chips = [
     movie.year ? String(movie.year) : null,
@@ -63,7 +69,7 @@ export function PosterPreview({
   const top = Math.max(HEADER, Math.min(window.innerHeight - height - EDGE, anchor.top - 24));
 
   const iconButton =
-    "btn-press grid h-9 w-9 place-items-center rounded-full border border-white/25 text-white hover:border-white/60";
+    "btn-press grid h-9 w-9 place-items-center rounded-full text-white shadow-[0_0_0_1px_oklch(1_0_0_/_0.22)] hover:shadow-[0_0_0_1px_oklch(1_0_0_/_0.55)]";
 
   return createPortal(
     <div
@@ -79,13 +85,21 @@ export function PosterPreview({
         <div className="relative aspect-video w-full bg-surface">
           {image ? <img src={image} alt="" className="h-full w-full object-cover" /> : null}
           <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-panel to-transparent" />
-          {movie.logoUrl ? (
-            <img src={movie.logoUrl} alt="" className="absolute bottom-2 left-3 max-h-[46px] max-w-[60%] object-contain object-left" />
+          {logoUrl ? (
+            <img
+              key={logoUrl}
+              src={logoUrl}
+              alt=""
+              className="absolute bottom-2 left-3 max-h-[46px] max-w-[60%] object-contain object-left drop-shadow-[0_2px_10px_rgb(0_0_0_/_0.65)]"
+              onError={() => setFailedLogos((prev) => (prev.includes(logoUrl) ? prev : [...prev, logoUrl]))}
+            />
           ) : null}
         </div>
       </button>
-      <div className="space-y-2.5 p-3.5 pt-2">
-        <p className="truncate text-[15px] font-semibold">{movie.name}</p>
+      <div className="space-y-2.5 p-3.5 pt-2.5">
+        {logoUrl ? null : (
+          <p className="truncate text-[15px] font-medium tracking-[-0.01em] text-white/92">{movie.name}</p>
+        )}
         {chips.length || movie.communityRating ? (
           <div className="flex flex-wrap items-center gap-1.5">
             {chips.map((chip) => (
@@ -126,8 +140,8 @@ export function PosterPreview({
             <Info size={16} />
           </button>
         </div>
-        {genres ? <p className="truncate text-[12px] text-dim">{genres}</p> : null}
-        {overview ? <p className="line-clamp-3 text-[12.5px] leading-[1.5] text-muted">{overview}</p> : null}
+        {genres ? <p className="truncate text-[12px] font-normal tracking-normal text-white/55">{genres}</p> : null}
+        {overview ? <p className="line-clamp-3 text-[13px] font-normal leading-[1.5] tracking-normal text-white/75">{overview}</p> : null}
       </div>
     </div>,
     document.body,

@@ -245,8 +245,8 @@ export function PlayerControls({
                   partyOpen && "bg-white/24",
                 )}
                 onClick={onParty}
-                aria-label={t("partyTitle")}
-                title={`${t("partyTitle")} (W)`}
+                aria-label={`${t("partyTitle")} (Beta)`}
+                title={`${t("partyTitle")} (Beta · W)`}
                 aria-pressed={partyOpen}
               >
                 {party ? (
@@ -254,6 +254,9 @@ export function PlayerControls({
                   <>
                     <span className="h-[7px] w-[7px] rounded-full bg-live" />
                     {t("partyTitle")}
+                    <span className="rounded-full bg-white/12 px-1.5 py-0.5 text-[10px] leading-none font-semibold tracking-[0.06em] text-white/75 uppercase">
+                      Beta
+                    </span>
                     {party.count > 0 ? <span className="text-white/65 tabular">{party.count}</span> : null}
                   </>
                 ) : (
@@ -465,7 +468,7 @@ export function PlayerControls({
                     aria-expanded={menu === "speed"}
                     title={t("playbackSpeed")}
                     className={cn(
-                      "h-10 rounded-full px-3 text-[14px] font-semibold text-white tabular hover:bg-white/10",
+                      "btn-press h-10 rounded-full px-3 text-[14px] font-semibold text-white tabular hover:bg-white/10",
                       (menu === "speed" || state.speed !== 1) && "bg-white/14",
                     )}
                   >

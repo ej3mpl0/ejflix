@@ -23,8 +23,17 @@ pub const PEERFLIX_CONFIGURE_URL: &str = "https://config.peerflix.mov";
 /// overview and trailers in that language, for TMDB and IMDb ids alike. The user's own
 /// addons fix their language inside their config (often on their server), out of reach.
 const LOCALIZED_META_URL: &str = "https://tmdb.elfhosted.com";
-const LOCALIZED_TIMEOUT: Duration = Duration::from_secs(8);
+const LOCALIZED_TIMEOUT: Duration = Duration::from_secs(4);
+const LOCALIZED_FAIL_TTL: Duration = Duration::from_secs(120);
 const MANIFEST_TTL: Duration = Duration::from_secs(60 * 60);
+const MANIFEST_FAIL_TTL: Duration = Duration::from_secs(120);
+const MANIFEST_TIMEOUT: Duration = Duration::from_secs(5);
+const MANIFEST_ADD_TIMEOUT: Duration = Duration::from_secs(12);
+const CATALOG_TIMEOUT: Duration = Duration::from_secs(12);
+const SEARCH_TIMEOUT: Duration = Duration::from_millis(3500);
+const SEARCH_FAIL_TTL: Duration = Duration::from_secs(90);
+const META_TIMEOUT: Duration = Duration::from_secs(7);
+const META_PRIORITY_GRACE: Duration = Duration::from_millis(1800);
 const STREAM_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_RESUME_ENTRIES: usize = 100;
 const MAX_LIBRARY_ENTRIES: usize = 500;
@@ -147,11 +156,13 @@ pub struct AddonMetaFull {
     pub trailers: Vec<String>,
 }
 
-/// A title's overview and trailers in one language (`AddonClient::localized`).
+/// A title's overview, logo and trailers in one language (`AddonClient::localized`).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalizedInfo {
     pub overview: Option<String>,
+    /// Clearlogo URL in that language, when TMDB has one.
+    pub logo: Option<String>,
     /// Trailer pages (YouTube) in that language, best first.
     pub trailers: Vec<String>,
 }
@@ -272,12 +283,18 @@ impl Default for ResumeEntry {
 pub struct AddonClient {
     http: reqwest::Client,
     manifests: Mutex<HashMap<String, (Instant, AddonInfo)>>,
+    /// Recently unreachable manifests so one dead addon does not stall every search,
+    /// details page or stream lookup for several seconds on repeat calls.
+    manifest_fails: Mutex<HashMap<String, Instant>>,
     /// Catalog pages by URL: Home, the hero and Discover ask for the same ones.
     catalogs: Mutex<HashMap<String, (Instant, Vec<AddonMeta>)>>,
     /// Search pages by URL, kept apart so typing does not push Home's catalogs out. Some
     /// catalogs take seconds to search: going back to the results, or deleting the last
     /// letter, answers at once instead of asking them again.
     searches: Mutex<HashMap<String, (Instant, Vec<AddonMeta>)>>,
+    /// Third-party addon bases whose search endpoint recently timed out, so every keystroke
+    /// does not stall waiting on the same slow/down addon.
+    search_fails: Mutex<HashMap<String, Instant>>,
     /// Full title metadata by URL: opening details, episode chaining, related titles and
     /// parental filtering frequently ask for the same title.
     metas: Mutex<HashMap<String, (Instant, AddonMetaFull)>>,
@@ -286,6 +303,8 @@ pub struct AddonClient {
     /// `"es-ES|movie/tt1375666"` -> that title in that language, `None` when TMDB does not
     /// have it (a failed request is not kept: it is asked again next time).
     localized: Mutex<HashMap<String, Option<LocalizedInfo>>>,
+    /// Short cooldown when `LOCALIZED_META_URL` times out or returns 5xx.
+    localized_down: Mutex<Option<Instant>>,
 }
 
 const CATALOG_TTL: Duration = Duration::from_secs(5 * 60);
@@ -295,50 +314,95 @@ const META_TTL: Duration = Duration::from_secs(15 * 60);
 impl AddonClient {
     pub fn new() -> Self {
         let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(3))
             .timeout(Duration::from_secs(25))
+            .tcp_nodelay(true)
             .user_agent(format!("ejFlix/{}", env!("CARGO_PKG_VERSION")))
             .build()
             .expect("http client");
         Self {
             http,
             manifests: Mutex::new(HashMap::new()),
+            manifest_fails: Mutex::new(HashMap::new()),
             catalogs: Mutex::new(HashMap::new()),
             searches: Mutex::new(HashMap::new()),
+            search_fails: Mutex::new(HashMap::new()),
             metas: Mutex::new(HashMap::new()),
             imdb_ids: Mutex::new(HashMap::new()),
             localized: Mutex::new(HashMap::new()),
+            localized_down: Mutex::new(None),
         }
     }
 
     pub async fn manifest(&self, url: &str, builtin: bool) -> Result<AddonInfo, String> {
+        self.fetch_manifest(url, builtin, MANIFEST_TIMEOUT, true).await
+    }
+
+    /// Explicit user action (`addon_add`): bypasses the recent-failure cache and gives
+    /// slow-to-wake addons a bit more time to answer.
+    pub async fn manifest_fresh(&self, url: &str, builtin: bool) -> Result<AddonInfo, String> {
+        self.fetch_manifest(url, builtin, MANIFEST_ADD_TIMEOUT, false).await
+    }
+
+    async fn fetch_manifest(
+        &self,
+        url: &str,
+        builtin: bool,
+        timeout: Duration,
+        honor_fail_cache: bool,
+    ) -> Result<AddonInfo, String> {
         let url = normalize_manifest_url(url)?;
         if let Some((at, info)) = self.manifests.lock().unwrap().get(&url) {
             if at.elapsed() < MANIFEST_TTL {
                 return Ok(info.clone());
             }
         }
-        let res = self
-            .http
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| format!("No se pudo cargar el addon: {e}"))?;
-        if !res.status().is_success() {
-            return Err(format!("El addon respondió {}", res.status()));
-        }
-        let value: Value = res
-            .json()
-            .await
-            .map_err(|_| "El manifest del addon no es JSON válido".to_string())?;
-        let info = parse_manifest(&url, value, builtin)?;
-        {
-            let mut manifests = self.manifests.lock().unwrap();
-            if manifests.len() > 100 {
-                manifests.clear();
+        if honor_fail_cache {
+            if let Some(at) = self.manifest_fails.lock().unwrap().get(&url) {
+                if at.elapsed() < MANIFEST_FAIL_TTL {
+                    return Err("El addon no respondió".into());
+                }
             }
-            manifests.insert(url, (Instant::now(), info.clone()));
         }
-        Ok(info)
+        let fetched = async {
+            let res = self
+                .http
+                .get(&url)
+                .timeout(timeout)
+                .send()
+                .await
+                .map_err(|e| format!("No se pudo cargar el addon: {e}"))?;
+            if !res.status().is_success() {
+                return Err(format!("El addon respondió {}", res.status()));
+            }
+            let value: Value = res
+                .json()
+                .await
+                .map_err(|_| "El manifest del addon no es JSON válido".to_string())?;
+            parse_manifest(&url, value, builtin)
+        }
+        .await;
+        match fetched {
+            Ok(info) => {
+                self.manifest_fails.lock().unwrap().remove(&url);
+                let mut manifests = self.manifests.lock().unwrap();
+                if manifests.len() > 100 {
+                    manifests.clear();
+                }
+                manifests.insert(url, (Instant::now(), info.clone()));
+                Ok(info)
+            }
+            Err(err) => {
+                if honor_fail_cache {
+                    let mut fails = self.manifest_fails.lock().unwrap();
+                    if fails.len() > 100 {
+                        fails.clear();
+                    }
+                    fails.insert(url, Instant::now());
+                }
+                Err(err)
+            }
+        }
     }
 
     /// Addons installed in a Stremio account, read with its email and password. The
@@ -422,9 +486,11 @@ impl AddonClient {
     pub fn forget(&self, url: &str) {
         if let Ok(url) = normalize_manifest_url(url) {
             self.manifests.lock().unwrap().remove(&url);
+            self.manifest_fails.lock().unwrap().remove(&url);
             let base = base_of(&url);
             self.catalogs.lock().unwrap().retain(|k, _| !k.starts_with(base));
             self.searches.lock().unwrap().retain(|k, _| !k.starts_with(base));
+            self.search_fails.lock().unwrap().remove(base);
             self.metas.lock().unwrap().retain(|k, _| !k.starts_with(base));
         }
     }
@@ -436,7 +502,17 @@ impl AddonClient {
         id: &str,
         extra: &[(String, String)],
     ) -> Result<Vec<AddonMeta>, String> {
-        let base = base_of(&addon.url);
+        self.catalog_url(&addon.url, kind, id, extra).await
+    }
+
+    pub async fn catalog_url(
+        &self,
+        addon_url: &str,
+        kind: &str,
+        id: &str,
+        extra: &[(String, String)],
+    ) -> Result<Vec<AddonMeta>, String> {
+        let base = base_of(addon_url);
         let mut path = format!("{base}/catalog/{}/{}", enc(kind), enc(id));
         let query: Vec<String> = extra
             .iter()
@@ -448,17 +524,43 @@ impl AddonClient {
             path.push_str(&query.join("&"));
         }
         path.push_str(".json");
-        let (cache, ttl) = if extra.iter().any(|(k, _)| k == "search") {
-            (&self.searches, SEARCH_TTL)
+        let is_search = extra.iter().any(|(k, _)| k == "search");
+        let (cache, ttl, timeout) = if is_search {
+            (&self.searches, SEARCH_TTL, SEARCH_TIMEOUT)
         } else {
-            (&self.catalogs, CATALOG_TTL)
+            (&self.catalogs, CATALOG_TTL, CATALOG_TIMEOUT)
         };
         if let Some((at, metas)) = cache.lock().unwrap().get(&path) {
             if at.elapsed() < ttl {
                 return Ok(allowed_only(metas.clone()));
             }
         }
-        let value = self.get_json(&path).await?;
+        let is_cinemeta = addon_url == CINEMETA_URL;
+        if is_search && !is_cinemeta {
+            if let Some(at) = self.search_fails.lock().unwrap().get(base) {
+                if at.elapsed() < SEARCH_FAIL_TTL {
+                    return Ok(vec![]);
+                }
+            }
+        }
+        let value = match self.get_json_timeout(&path, timeout).await {
+            Ok(v) => {
+                if is_search && !is_cinemeta {
+                    self.search_fails.lock().unwrap().remove(base);
+                }
+                v
+            }
+            Err(err) => {
+                if is_search && !is_cinemeta {
+                    let mut fails = self.search_fails.lock().unwrap();
+                    if fails.len() > 100 {
+                        fails.clear();
+                    }
+                    fails.insert(base.to_string(), Instant::now());
+                }
+                return Err(err);
+            }
+        };
         let metas: Vec<AddonMeta> = value
             .get("metas")
             .and_then(|v| v.as_array())
@@ -476,7 +578,8 @@ impl AddonClient {
         Ok(allowed_only(metas))
     }
 
-    /// Full metadata: the first addon that serves `meta` for this type/id, else Cinemeta.
+    /// Full metadata: queries every candidate addon concurrently (preferring priority
+    /// order) with Cinemeta as fallback, so one dead addon never stalls opening a title.
     pub async fn meta(&self, addons: &[AddonInfo], kind: &str, id: &str) -> Result<AddonMetaFull, String> {
         let mut candidates: Vec<AddonInfo> = addons
             .iter()
@@ -490,24 +593,39 @@ impl AddonClient {
                 }
             }
         }
-        for addon in candidates {
-            let path = format!("{}/meta/{}/{}.json", base_of(&addon.url), enc(kind), enc(id));
-            if let Some((at, meta)) = self.metas.lock().unwrap().get(&path).cloned() {
-                if at.elapsed() < META_TTL {
-                    if !crate::parental::allows(meta.meta.certification.as_deref()) {
-                        return Err(crate::parental::BLOCKED.into());
+        let paths: Vec<String> = candidates
+            .iter()
+            .map(|addon| format!("{}/meta/{}/{}.json", base_of(&addon.url), enc(kind), enc(id)))
+            .collect();
+        // Fast path: check cached entries in priority order first.
+        {
+            let cache = self.metas.lock().unwrap();
+            for path in &paths {
+                if let Some((at, meta)) = cache.get(path) {
+                    if at.elapsed() < META_TTL {
+                        let meta = meta.clone();
+                        drop(cache);
+                        if !crate::parental::allows(meta.meta.certification.as_deref()) {
+                            return Err(crate::parental::BLOCKED.into());
+                        }
+                        return Ok(meta);
                     }
-                    return Ok(meta);
                 }
             }
-            if let Ok(value) = self.get_json(&path).await {
+        }
+        if paths.is_empty() {
+            return Err("No hay información para este título".into());
+        }
+        if paths.len() == 1 {
+            let path = &paths[0];
+            if let Ok(value) = self.get_json_timeout(path, META_TIMEOUT).await {
                 if let Some(meta) = value.get("meta").and_then(parse_meta_full) {
                     {
                         let mut cache = self.metas.lock().unwrap();
                         if cache.len() > 200 {
                             cache.clear();
                         }
-                        cache.insert(path, (Instant::now(), meta.clone()));
+                        cache.insert(path.clone(), (Instant::now(), meta.clone()));
                     }
                     if !crate::parental::allows(meta.meta.certification.as_deref()) {
                         return Err(crate::parental::BLOCKED.into());
@@ -515,6 +633,99 @@ impl AddonClient {
                     return Ok(meta);
                 }
             }
+            return Err("No hay información para este título".into());
+        }
+
+        // Multiple candidates: query concurrently so a hanging primary addon does not block
+        // fallback metadata (e.g. Cinemeta). Higher-priority addons still get a short grace
+        // window to win once a lower-priority answer arrives.
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<(usize, Option<AddonMetaFull>)>(paths.len());
+        let mut handles = Vec::with_capacity(paths.len());
+        for (idx, path) in paths.iter().cloned().enumerate() {
+            let http = self.http.clone();
+            let tx = tx.clone();
+            handles.push(tauri::async_runtime::spawn(async move {
+                let parsed = async {
+                    let res = http.get(&path).timeout(META_TIMEOUT).send().await.ok()?;
+                    if !res.status().is_success() {
+                        return None;
+                    }
+                    let value = res.json::<Value>().await.ok()?;
+                    value.get("meta").and_then(parse_meta_full)
+                }
+                .await;
+                let _ = tx.send((idx, parsed)).await;
+            }));
+        }
+        drop(tx);
+
+        // `None` = pending, `Some(None)` = failed/empty, `Some(Some(meta))` = ready.
+        let mut results: Vec<Option<Option<AddonMetaFull>>> = vec![None; paths.len()];
+        let mut deadline: Option<tokio::time::Instant> = None;
+
+        loop {
+            // Check if the highest-priority undecided prefix has finished and we have a winner.
+            let mut winner: Option<usize> = None;
+            let mut higher_pending = false;
+            for (idx, slot) in results.iter().enumerate() {
+                match slot {
+                    None => {
+                        higher_pending = true;
+                        break;
+                    }
+                    Some(None) => continue,
+                    Some(Some(_)) => {
+                        winner = Some(idx);
+                        break;
+                    }
+                }
+            }
+            if winner.is_some() {
+                break;
+            }
+            let any_ready = results.iter().any(|s| matches!(s, Some(Some(_))));
+            if any_ready && deadline.is_none() && higher_pending {
+                deadline = Some(tokio::time::Instant::now() + META_PRIORITY_GRACE);
+            }
+            if !higher_pending && !any_ready {
+                break;
+            }
+
+            let next = match deadline {
+                Some(until) => {
+                    tokio::select! {
+                        msg = rx.recv() => msg,
+                        _ = tokio::time::sleep_until(until) => None,
+                    }
+                }
+                None => rx.recv().await,
+            };
+            let Some((idx, meta)) = next else {
+                break;
+            };
+            results[idx] = Some(meta);
+        }
+
+        for handle in handles {
+            handle.abort();
+        }
+
+        if let Some((idx, meta)) = results
+            .into_iter()
+            .enumerate()
+            .find_map(|(i, slot)| slot.flatten().map(|m| (i, m)))
+        {
+            {
+                let mut cache = self.metas.lock().unwrap();
+                if cache.len() > 200 {
+                    cache.clear();
+                }
+                cache.insert(paths[idx].clone(), (Instant::now(), meta.clone()));
+            }
+            if !crate::parental::allows(meta.meta.certification.as_deref()) {
+                return Err(crate::parental::BLOCKED.into());
+            }
+            return Ok(meta);
         }
         Err("No hay información para este título".into())
     }
@@ -526,6 +737,11 @@ impl AddonClient {
     pub async fn localized(&self, kind: &str, ids: &[String], lang: &str) -> Result<Option<LocalizedInfo>, String> {
         if !matches!(kind, "movie" | "series") || !valid_language_tag(lang) {
             return Ok(None);
+        }
+        if let Some(at) = *self.localized_down.lock().unwrap() {
+            if at.elapsed() < LOCALIZED_FAIL_TTL {
+                return Err("El servicio de sinopsis no responde".into());
+            }
         }
         let config = enc(&serde_json::json!({ "language": lang }).to_string());
         let ids = ids.iter().map(|id| id.trim()).filter(|id| id.starts_with("tt") || id.starts_with("tmdb:"));
@@ -541,18 +757,22 @@ impl AddonClient {
             }
             let url = format!("{LOCALIZED_META_URL}/{config}/meta/{}/{}.json", enc(kind), enc(id));
             let Ok(res) = self.http.get(&url).timeout(LOCALIZED_TIMEOUT).send().await else {
-                continue;
+                *self.localized_down.lock().unwrap() = Some(Instant::now());
+                break;
             };
             let found = if res.status().is_success() {
+                *self.localized_down.lock().unwrap() = None;
                 match res.json::<Value>().await {
                     Ok(value) => value.get("meta").and_then(parse_localized),
                     Err(_) => continue,
                 }
             } else if res.status() == reqwest::StatusCode::NOT_FOUND {
+                *self.localized_down.lock().unwrap() = None;
                 None
             } else {
-                // Busy or down (5xx, rate limit): not an answer about the title.
-                continue;
+                // Busy or down (5xx, rate limit): back off briefly instead of retrying every id.
+                *self.localized_down.lock().unwrap() = Some(Instant::now());
+                break;
             };
             answered = true;
             {
@@ -679,10 +899,11 @@ impl AddonClient {
         out
     }
 
-    async fn get_json(&self, url: &str) -> Result<Value, String> {
+    async fn get_json_timeout(&self, url: &str, timeout: Duration) -> Result<Value, String> {
         let res = self
             .http
             .get(url)
+            .timeout(timeout)
             .send()
             .await
             .map_err(|e| format!("Error de red: {e}"))?;
@@ -1075,11 +1296,12 @@ fn parse_meta_full(v: &Value) -> Option<AddonMetaFull> {
     })
 }
 
-/// The overview and trailers of a TMDB addon meta; `None` when it carries neither.
+/// The overview, logo and trailers of a TMDB addon meta; `None` when it carries none.
 fn parse_localized(v: &Value) -> Option<LocalizedInfo> {
     let overview = text(v, "description").filter(|s| !s.is_empty());
+    let logo = text(v, "logo").filter(|s| s.starts_with("http://") || s.starts_with("https://"));
     let trailers = parse_trailers(v);
-    (overview.is_some() || !trailers.is_empty()).then_some(LocalizedInfo { overview, trailers })
+    (overview.is_some() || logo.is_some() || !trailers.is_empty()).then_some(LocalizedInfo { overview, logo, trailers })
 }
 
 /// `es-ES`, `en-US`...: a language and a region, the form TMDB takes.

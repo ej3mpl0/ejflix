@@ -24,8 +24,8 @@ export function CastRow({
   if (!people.length) return null;
   return (
     <section>
-      <h2 className="mb-4 text-[18px] font-semibold">{t("cast")}</h2>
-      <ScrollRow className="pb-2">
+      <h2 className="mb-4 text-[20px] font-semibold tracking-[-0.02em] text-white/95">{t("cast")}</h2>
+      <ScrollRow className="pb-2" arrowClass="top-[44px]">
         {people.map((person) => (
           <button
             key={person.id}
@@ -33,7 +33,7 @@ export function CastRow({
             disabled={!onPerson}
             onClick={(e) => onPerson?.(person, originOfEvent(e))}
             aria-label={onPerson ? `${person.name}: ${t("personOpen")}` : undefined}
-            className="group/person w-[116px] shrink-0 text-center disabled:cursor-default"
+            className="btn-press group/person w-[116px] shrink-0 text-center disabled:cursor-default"
           >
             <div className="img-outline mx-auto grid h-[88px] w-[88px] place-items-center overflow-hidden rounded-full bg-panel text-[22px] font-semibold text-muted transition-[transform,box-shadow] duration-150 group-hover/person:scale-105 group-hover/person:shadow-[0_0_0_2px_var(--color-text)] group-disabled/person:!scale-100 group-disabled/person:!shadow-none">
               {person.imageUrl ? (
@@ -44,12 +44,12 @@ export function CastRow({
             </div>
             {/* A fixed block: a long name or a two-line character must not make this
                 card taller than the one beside it. */}
-            <div className="mt-2 h-[50px]">
-              <p title={person.name} className="line-clamp-1 text-[13px] font-medium leading-[1.3] text-text">
+            <div className="mt-2 h-[52px]">
+              <p title={person.name} className="line-clamp-1 text-[14px] font-medium leading-[1.3] tracking-[-0.01em] text-white/92">
                 {person.name}
               </p>
               {person.role ? (
-                <p title={person.role} className="line-clamp-2 text-[11px] leading-[1.3] text-dim">
+                <p title={person.role} className="line-clamp-2 text-[12px] font-normal leading-[1.3] tracking-normal text-white/55">
                   {person.role}
                 </p>
               ) : null}

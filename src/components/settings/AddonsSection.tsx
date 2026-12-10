@@ -2,16 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, Plus, Puzzle, Settings2, Trash2 } from "lucide-react";
 import type { AddonInfo, TorrentCacheInfo } from "../../lib/types";
 import { api } from "../../lib/api";
-import { formatSize } from "../../lib/addons";
+import { formatSize, isPeerflixUrl } from "../../lib/addons";
 import { useI18n } from "../../lib/locale-context";
 import { errorText } from "../../lib/errors";
 import { useSettings } from "../../lib/settings-context";
 import { Select } from "../Select";
+import { Pill } from "../Pill";
 import { SettingsRow, SettingsSection } from "./SettingsSection";
 import { Toggle } from "./Toggle";
 import { ConfirmButton } from "../ConfirmButton";
 import { fieldClass } from "../../lib/ui";
-import { isPeerflixUrl } from "../../lib/addons";
 import { cn } from "../../lib/format";
 import { AddonImport } from "../AddonImport";
 import { ListRowsSkeleton } from "../Skeletons";
@@ -148,7 +148,7 @@ export function AddonsSection({
     <>
       <SettingsSection title={t("addons")} description={t("addonsHint")}>
         <form
-          className="flex gap-2 py-3"
+          className="flex flex-wrap gap-2.5 px-5 py-4"
           onSubmit={(e) => {
             e.preventDefault();
             void add();
@@ -161,87 +161,102 @@ export function AddonsSection({
             aria-label={t("addAddon")}
             className={cn(fieldClass, "min-w-0 flex-1")}
           />
-          <button
+          <Pill
             type="submit"
+            variant="primary"
             disabled={busy || !url.trim()}
-            className="btn-press inline-flex h-11 items-center gap-2 rounded-btn bg-accent px-4 text-[14px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60"
+            icon={busy ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <Plus size={16} strokeWidth={2} />}
           >
-            {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Plus size={16} />}
             {t("addAddon")}
-          </button>
+          </Pill>
         </form>
         {addons == null ? (
-          <ListRowsSkeleton />
+          <div className="px-5 py-2">
+            <ListRowsSkeleton />
+          </div>
         ) : addons.length ? (
           addons.map((addon) => (
-            <div key={addon.url} className={`flex items-center gap-4 py-3 ${addon.enabled ? "" : "opacity-60"}`}>
-              <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/6 text-muted">
-                {addon.logo ? <img src={addon.logo} alt="" className="h-full w-full object-cover" /> : <Puzzle size={18} />}
+            <div
+              key={addon.url}
+              data-settings-row
+              className={cn(
+                "flex items-center gap-4 px-5 py-3.5 transition-opacity duration-150",
+                !addon.enabled && "opacity-55",
+              )}
+            >
+              <span className="img-outline grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/[0.06] text-white/60">
+                {addon.logo ? (
+                  <img src={addon.logo} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <Puzzle size={20} strokeWidth={1.75} />
+                )}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-[14px] font-medium text-text">
+                <p className="flex flex-wrap items-center gap-2 text-[14.5px] font-medium tracking-[-0.01em] text-white/92">
                   <span className="truncate">{addon.name}</span>
-                  {addon.version ? <span className="text-[11px] text-dim tabular">v{addon.version}</span> : null}
+                  {addon.version ? <span className="tabular text-[11.5px] font-normal text-white/45">v{addon.version}</span> : null}
                   {addon.builtin ? (
-                    <span className="rounded-full bg-white/8 px-2 py-0.5 text-[11.5px] font-semibold text-muted">
+                    <span className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[11px] font-medium text-white/60">
                       {t("builtinAddon")}
                     </span>
                   ) : null}
                   {!addon.enabled ? (
-                    <span className="rounded-full bg-white/8 px-2 py-0.5 text-[11.5px] font-semibold text-muted">
+                    <span className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[11px] font-medium text-white/60">
                       {t("addonOff")}
                     </span>
                   ) : null}
                 </p>
                 {addon.builtin ? (
-                  <p className="text-[12px] leading-[1.45] text-dim">
+                  <p className="mt-0.5 text-[12.5px] leading-[1.45] text-white/55">
                     {isPeerflixUrl(addon.url) ? t("peerflixHint") : t("cinemetaHint")}
                   </p>
                 ) : (
-                  <p className="truncate text-[12px] text-dim">
+                  <p className="mt-0.5 truncate text-[12.5px] text-white/55 tabular">
                     {addon.description || addon.url}
                     {addon.catalogs.length ? `, ${addon.catalogs.length} ${t("catalogs")}` : ""}
                     {addon.resources.includes("stream") ? `, ${t("streams")}` : ""}
                   </p>
                 )}
               </div>
-              <Toggle checked={addon.enabled} onChange={(on) => setEnabled(addon, on)} label={addon.name} />
-              {addon.configureUrl ? (
-                <button
-                  type="button"
-                  onClick={() => void api.openExternal(addon.configureUrl ?? "").catch((err) => onToast(errorText(t, err)))}
-                  aria-label={t("configureAddon")}
-                  title={t("configureAddon")}
-                  className="icon-hit grid h-9 w-9 shrink-0 place-items-center rounded-full text-dim hover:bg-white/8 hover:text-text"
-                >
-                  <Settings2 size={16} />
-                </button>
-              ) : (
-                // Empty slots keep every switch in one column.
-                <span aria-hidden className="w-9 shrink-0" />
-              )}
-              {/* Built-ins (Peerflix, Cinemeta) are switched off, never removed. */}
-              {addon.builtin ? (
-                <span aria-hidden className="w-9 shrink-0" />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void remove(addon)}
-                  aria-label={`${t("removeAddon")}: ${addon.name}`}
-                  title={t("removeAddon")}
-                  className="icon-hit grid h-9 w-9 shrink-0 place-items-center rounded-full text-dim hover:bg-white/8 hover:text-text"
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Toggle checked={addon.enabled} onChange={(on) => setEnabled(addon, on)} label={addon.name} />
+                {addon.configureUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => void api.openExternal(addon.configureUrl ?? "").catch((err) => onToast(errorText(t, err)))}
+                    aria-label={t("configureAddon")}
+                    title={t("configureAddon")}
+                    className="icon-hit grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/50 hover:bg-white/[0.08] hover:text-white"
+                  >
+                    <Settings2 size={16} strokeWidth={1.75} />
+                  </button>
+                ) : (
+                  // Empty slots keep every switch aligned in one column.
+                  <span aria-hidden className="w-10 shrink-0" />
+                )}
+                {/* Built-ins (Peerflix, Cinemeta) are switched off, never removed. */}
+                {addon.builtin ? (
+                  <span aria-hidden className="w-10 shrink-0" />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void remove(addon)}
+                    aria-label={`${t("removeAddon")}: ${addon.name}`}
+                    title={t("removeAddon")}
+                    className="icon-hit grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/50 hover:bg-danger/15 hover:text-danger"
+                  >
+                    <Trash2 size={16} strokeWidth={1.75} />
+                  </button>
+                )}
+              </div>
             </div>
           ))
         ) : (
-          <p className="py-4 text-[13px] text-dim">{t("noAddons")}</p>
+          <p className="px-5 py-4 text-[13px] text-white/50">{t("noAddons")}</p>
         )}
       </SettingsSection>
       <SettingsSection title={t("importAddons")} description={t("importAddonsHint")}>
-        <div ref={importRef} className="max-w-[520px] py-4">
+        <div ref={importRef} className="max-w-[560px] px-5 py-4">
           <AddonImport />
         </div>
       </SettingsSection>
@@ -271,7 +286,7 @@ export function AddonsSection({
             label={t("torrentsUpload")}
             value={String(settings.torrents.uploadKbps)}
             onChange={(value) => void update({ torrents: { uploadKbps: Number(value) } })}
-            className="h-11 min-w-[130px]"
+            className="min-w-[136px]"
             options={RATE_CAPS.map((kb) => ({ value: String(kb), label: rateLabel(kb, t("torrentsNoLimit")) }))}
           />
         </SettingsRow>
@@ -280,32 +295,35 @@ export function AddonsSection({
             label={t("torrentsDownload")}
             value={String(settings.torrents.downloadKbps)}
             onChange={(value) => void update({ torrents: { downloadKbps: Number(value) } })}
-            className="h-11 min-w-[130px]"
+            className="min-w-[136px]"
             options={RATE_CAPS.map((kb) => ({ value: String(kb), label: rateLabel(kb, t("torrentsNoLimit")) }))}
           />
         </SettingsRow>
-        <SettingsRow label={t("torrentsCache")} hint={[t("torrentsCacheHint"), cacheUsage].filter(Boolean).join(" ")}>
+        <SettingsRow
+          label={t("torrentsCache")}
+          hint={[t("torrentsCacheHint"), cacheUsage].filter(Boolean).join(" ")}
+          hintTone="tabular"
+        >
           <div className="flex flex-wrap items-center gap-2">
             <Select
               label={t("torrentsCache")}
               value={String(settings.torrents.cacheGb)}
               onChange={(value) => void update({ torrents: { cacheGb: Number(value) } })}
-              className="h-11 min-w-[110px]"
+              className="min-w-[110px]"
               options={CACHE_SIZES.map((gb) => ({ value: String(gb), label: `${gb} GB` }))}
             />
             <ConfirmButton
               confirmLabel={t("torrentsClearCache")}
               onConfirm={() => clearCache()}
               trigger={(ask) => (
-                <button
-                  type="button"
+                <Pill
+                  variant="tonal"
                   disabled={!cache?.torrents}
+                  icon={<Trash2 size={16} strokeWidth={1.75} />}
                   onClick={ask}
-                  className="btn-press inline-flex h-11 items-center gap-2 rounded-btn bg-white/12 px-4 text-[14px] font-semibold hover:bg-white/18 disabled:opacity-60"
                 >
-                  <Trash2 size={16} />
                   {t("torrentsClearCache")}
-                </button>
+                </Pill>
               )}
             />
           </div>

@@ -1,21 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
-import { Copy, LoaderCircle, LogOut, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LoaderCircle, LogOut, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
 import type { AccountStatus, MfaEnrollment } from "../../lib/types";
 import { api } from "../../lib/api";
 import { useI18n } from "../../lib/locale-context";
 import { authErrorText } from "../../lib/account-errors";
-import { SettingsRow, SettingsSection } from "../settings/SettingsSection";
+import { CopySwapIcon, SettingsRow, SettingsSection } from "../settings/SettingsSection";
 import { Toggle } from "../settings/Toggle";
+import { Pill } from "../Pill";
 import { AccountPanel } from "./AccountPanel";
 import { fieldClass as field } from "../../lib/ui";
 import { ListRowsSkeleton } from "../Skeletons";
-
-const tonal =
-  "btn-press inline-flex h-11 items-center gap-2 rounded-btn bg-white/12 px-5 text-[14px] font-semibold hover:bg-white/18 disabled:opacity-60";
-const primary =
-  "btn-press inline-flex h-11 items-center gap-2 rounded-btn bg-accent px-5 text-[14px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60";
-const danger =
-  "btn-press inline-flex h-11 items-center gap-2 rounded-btn bg-white/12 px-5 text-[14px] font-semibold text-danger hover:bg-danger/15 disabled:opacity-60";
 
 /** Settings › Account: the ejFlix account of the active profile. */
 export function AccountSettings({ onToast }: { onToast: (message: string, action?: { label: string; run: () => void }) => void }) {
@@ -28,6 +22,8 @@ export function AccountSettings({ onToast }: { onToast: (message: string, action
   const [disabling, setDisabling] = useState(false);
   const [code, setCode] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [copiedSecret, setCopiedSecret] = useState(false);
+  const copyTimer = useRef<number | null>(null);
 
   const reload = useCallback(async () => {
     setLoadError("");
@@ -44,6 +40,7 @@ export function AccountSettings({ onToast }: { onToast: (message: string, action
     const unlisten = api.onAccountChanged(setStatus);
     return () => {
       void unlisten.then((fn) => fn());
+      if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
     };
   }, [reload]);
 
@@ -65,15 +62,14 @@ export function AccountSettings({ onToast }: { onToast: (message: string, action
     return (
       <SettingsSection title={t("accountEjflix")}>
         {loadError ? (
-          <div className="flex flex-wrap items-center gap-4 py-4">
+          <div className="flex flex-wrap items-center gap-4 px-5 py-4">
             <p className="min-w-0 flex-1 text-[13px] text-danger">{loadError}</p>
-            <button type="button" className={tonal} onClick={() => void reload()}>
-              <RefreshCw size={15} />
+            <Pill variant="tonal" icon={<RefreshCw size={16} strokeWidth={1.75} />} onClick={() => void reload()}>
               {t("retry")}
-            </button>
+            </Pill>
           </div>
         ) : (
-          <div role="status" aria-label={t("accountWorking")}>
+          <div role="status" aria-label={t("accountWorking")} className="px-5 py-2">
             <ListRowsSkeleton rows={1} />
           </div>
         )}
@@ -87,7 +83,7 @@ export function AccountSettings({ onToast }: { onToast: (message: string, action
         title={t("accountEjflix")}
         description={status.mfaRequired ? (status.email ?? undefined) : t("accountIntroText")}
       >
-        <div className="max-w-[420px] py-4">
+        <div className="max-w-[440px] px-5 py-5">
           <AccountPanel
             key={status.mfaRequired ? "mfa" : "signin"}
             initialMode={status.mfaRequired ? "mfa" : "signin"}
@@ -95,15 +91,15 @@ export function AccountSettings({ onToast }: { onToast: (message: string, action
             onToast={onToast}
           />
           {status.mfaRequired ? (
-            <button
-              type="button"
+            <Pill
+              variant="tonal"
               disabled={busy}
+              icon={<LogOut size={16} strokeWidth={1.75} />}
               onClick={() => void run(async () => setStatus(await api.accountSignOut()))}
-              className={`${tonal} mt-4`}
+              className="mt-4"
             >
-              <LogOut size={16} />
               {t("accountSignOutAccount")}
-            </button>
+            </Pill>
           ) : null}
         </div>
       </SettingsSection>
@@ -163,6 +159,9 @@ export function AccountSettings({ onToast }: { onToast: (message: string, action
     if (!enroll) return;
     try {
       await navigator.clipboard.writeText(enroll.secret);
+      setCopiedSecret(true);
+      if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopiedSecret(false), 1800);
       onToast(t("accountSecretCopied"));
     } catch {
       /* clipboard blocked: the key stays visible */
@@ -184,11 +183,20 @@ export function AccountSettings({ onToast }: { onToast: (message: string, action
   return (
     <>
       <SettingsSection title={t("accountEjflix")} description={`${t("accountSignedInAs")} ${status.email ?? ""}`}>
-        <SettingsRow label={lastSync} hint={note || (status.lastError ? authErrorText(status.lastError, t) : undefined)}>
-          <button type="button" disabled={busy || status.syncing} onClick={() => void syncNow()} className={tonal}>
-            {busy || status.syncing ? <LoaderCircle size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+        <SettingsRow
+          label={lastSync}
+          hint={note || (status.lastError ? authErrorText(status.lastError, t) : undefined)}
+          hintTone={status.lastError && !note ? "text-danger" : undefined}
+          className="tabular"
+        >
+          <Pill
+            variant="tonal"
+            disabled={busy || status.syncing}
+            icon={busy || status.syncing ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <RefreshCw size={16} strokeWidth={1.75} />}
+            onClick={() => void syncNow()}
+          >
             {status.syncing ? t("accountSyncing") : t("accountSyncNow")}
-          </button>
+          </Pill>
         </SettingsRow>
         <SettingsRow label={t("accountCredentials")} hint={t("accountCredentialsHint")}>
           <Toggle
@@ -198,15 +206,14 @@ export function AccountSettings({ onToast }: { onToast: (message: string, action
           />
         </SettingsRow>
         <SettingsRow label={t("accountSignOutAccount")} hint={t("accountSignOutHint")}>
-          <button
-            type="button"
+          <Pill
+            variant="tonal"
             disabled={busy}
+            icon={<LogOut size={16} strokeWidth={1.75} />}
             onClick={() => void run(async () => setStatus(await api.accountSignOut()))}
-            className={tonal}
           >
-            <LogOut size={16} />
             {t("signOut")}
-          </button>
+          </Pill>
         </SettingsRow>
       </SettingsSection>
 
@@ -215,78 +222,99 @@ export function AccountSettings({ onToast }: { onToast: (message: string, action
         description={status.mfaEnabled ? t("accountTwoFactorOn") : t("accountTwoFactorOff")}
       >
         {enroll ? (
-          <div className="space-y-4 py-4">
-            <p className="text-[13px] text-muted">{t("accountScanQr")}</p>
+          <div className="space-y-4 px-5 py-5">
+            <p className="text-[13px] text-white/65">{t("accountScanQr")}</p>
             <div className="flex flex-wrap items-start gap-5">
-              <img
-                src={enroll.qrCode}
-                alt=""
-                width={176}
-                height={176}
-                className="h-44 w-44 rounded-2xl bg-white p-2"
-              />
+              <div className="img-outline shrink-0 overflow-hidden rounded-2xl bg-white p-2.5">
+                <img
+                  src={enroll.qrCode}
+                  alt=""
+                  width={160}
+                  height={160}
+                  className="h-40 w-40 rounded-[6px]"
+                />
+              </div>
               <div className="min-w-0 flex-1 space-y-3">
-                <code className="block break-all rounded-btn bg-black/40 px-3 py-2 text-[13px] tracking-wide text-text">
+                <code className="block break-all rounded-xl bg-black/35 px-3.5 py-2.5 text-[13px] tracking-wide text-white/90 shadow-[inset_0_0_0_1px_rgb(255_255_255_/_0.06)]">
                   {enroll.secret}
                 </code>
-                <button type="button" onClick={() => void copySecret()} className={tonal}>
-                  <Copy size={16} />
+                <Pill variant="tonal" icon={<CopySwapIcon copied={copiedSecret} size={16} />} onClick={() => void copySecret()}>
                   {t("accountCopySecret")}
-                </button>
-                <p className="text-[13px] text-muted">{t("accountEnterFirstCode")}</p>
+                </Pill>
+                <p className="text-[13px] text-white/65">{t("accountEnterFirstCode")}</p>
                 {codeInput}
-                <div className="flex flex-wrap gap-3">
-                  <button type="button" disabled={busy || code.length !== 6} onClick={() => void confirmEnroll()} className={primary}>
-                    {busy ? <LoaderCircle size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
+                <div className="flex flex-wrap gap-2.5">
+                  <Pill
+                    variant="primary"
+                    disabled={busy || code.length !== 6}
+                    icon={busy ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <ShieldCheck size={16} strokeWidth={1.75} />}
+                    onClick={() => void confirmEnroll()}
+                  >
                     {t("accountVerify")}
-                  </button>
-                  <button type="button" disabled={busy} onClick={() => setEnroll(null)} className={tonal}>
+                  </Pill>
+                  <Pill variant="tonal" disabled={busy} onClick={() => setEnroll(null)}>
                     {t("accountCancel")}
-                  </button>
+                  </Pill>
                 </div>
               </div>
             </div>
           </div>
         ) : disabling ? (
-          <div className="space-y-3 py-4">
-            <p className="text-[13px] text-muted">{t("accountDisable2faHint")}</p>
+          <div className="space-y-3 px-5 py-5">
+            <p className="text-[13px] text-white/65">{t("accountDisable2faHint")}</p>
             {codeInput}
-            <div className="flex flex-wrap gap-3">
-              <button type="button" disabled={busy || code.length !== 6} onClick={() => void disable()} className={danger}>
-                {busy ? <LoaderCircle size={16} className="animate-spin" /> : <ShieldOff size={16} />}
+            <div className="flex flex-wrap gap-2.5">
+              <Pill
+                variant="danger-tonal"
+                disabled={busy || code.length !== 6}
+                icon={busy ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <ShieldOff size={16} strokeWidth={1.75} />}
+                onClick={() => void disable()}
+              >
                 {t("accountDisable2fa")}
-              </button>
-              <button type="button" disabled={busy} onClick={() => setDisabling(false)} className={tonal}>
+              </Pill>
+              <Pill variant="tonal" disabled={busy} onClick={() => setDisabling(false)}>
                 {t("accountCancel")}
-              </button>
+              </Pill>
             </div>
           </div>
         ) : (
-          <div className="py-4">
+          <div className="px-5 py-4">
             {status.mfaEnabled ? (
-              <button type="button" disabled={busy} onClick={() => { setCode(""); setDisabling(true); }} className={tonal}>
-                <ShieldOff size={16} />
+              <Pill
+                variant="tonal"
+                disabled={busy}
+                icon={<ShieldOff size={16} strokeWidth={1.75} />}
+                onClick={() => {
+                  setCode("");
+                  setDisabling(true);
+                }}
+              >
                 {t("accountDisable2fa")}
-              </button>
+              </Pill>
             ) : (
-              <button type="button" disabled={busy} onClick={() => void startEnroll()} className={primary}>
-                {busy ? <LoaderCircle size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
+              <Pill
+                variant="primary"
+                disabled={busy}
+                icon={busy ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <ShieldCheck size={16} strokeWidth={1.75} />}
+                onClick={() => void startEnroll()}
+              >
                 {t("accountEnable2fa")}
-              </button>
+              </Pill>
             )}
           </div>
         )}
       </SettingsSection>
 
       <SettingsSection title={t("accountDelete")} description={t("accountDeleteHint")}>
-        <div className="py-4">
+        <div className="px-5 py-4">
           {confirmDelete ? (
             <div className="space-y-3">
               <p className="text-[13px] font-medium text-danger">{t("accountDeleteConfirm")}</p>
-              <div className="flex flex-wrap gap-3">
-                <button
-                  type="button"
+              <div className="flex flex-wrap gap-2.5">
+                <Pill
+                  variant="danger"
                   disabled={busy}
+                  icon={busy ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <Trash2 size={16} strokeWidth={1.75} />}
                   onClick={() =>
                     void run(async () => {
                       setStatus(await api.accountDelete());
@@ -294,21 +322,23 @@ export function AccountSettings({ onToast }: { onToast: (message: string, action
                       onToast(t("accountDeleted"));
                     })
                   }
-                  className={danger}
                 >
-                  {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Trash2 size={16} />}
                   {t("accountDeleteYes")}
-                </button>
-                <button type="button" disabled={busy} onClick={() => setConfirmDelete(false)} className={tonal}>
+                </Pill>
+                <Pill variant="tonal" disabled={busy} onClick={() => setConfirmDelete(false)}>
                   {t("accountCancel")}
-                </button>
+                </Pill>
               </div>
             </div>
           ) : (
-            <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)} className={danger}>
-              <Trash2 size={16} />
+            <Pill
+              variant="danger-tonal"
+              disabled={busy}
+              icon={<Trash2 size={16} strokeWidth={1.75} />}
+              onClick={() => setConfirmDelete(true)}
+            >
               {t("accountDelete")}
-            </button>
+            </Pill>
           )}
         </div>
       </SettingsSection>

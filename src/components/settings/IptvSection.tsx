@@ -21,14 +21,11 @@ import { useSettings } from "../../lib/settings-context";
 import { SegmentedControl } from "./SegmentedControl";
 import { SettingsRow, SettingsSection } from "./SettingsSection";
 import { Toggle } from "./Toggle";
-import { fieldClass as field } from "../../lib/ui";
+import { Pill } from "../Pill";
+import { ConfirmButton } from "../ConfirmButton";
+import { fieldClass as field, labelClass } from "../../lib/ui";
 import { ListRowsSkeleton } from "../Skeletons";
 import { useSettingsIntent } from "../../lib/settings-intent";
-
-const tonal =
-  "btn-press inline-flex h-11 items-center gap-2 rounded-btn bg-white/12 px-5 text-[14px] font-semibold hover:bg-white/18 disabled:opacity-60";
-const primary =
-  "btn-press inline-flex h-11 items-center gap-2 rounded-btn bg-accent px-5 text-[14px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60";
 
 type Form = {
   id: string | null;
@@ -95,7 +92,6 @@ export function IptvSection({ onToast }: { onToast: (message: string, action?: {
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
   const [account, setAccount] = useState<XtreamAccount | null>(null);
-  const [confirmId, setConfirmId] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   // "Add list" from the TV tab or the palette: open the form straight away.
@@ -183,7 +179,6 @@ export function IptvSection({ onToast }: { onToast: (message: string, action?: {
   };
 
   const remove = async (source: IptvSource) => {
-    setConfirmId(null);
     try {
       await api.iptvSourceRemove(source.id);
       if (form?.id === source.id) setForm(null);
@@ -200,7 +195,13 @@ export function IptvSection({ onToast }: { onToast: (message: string, action?: {
   const kindLabel = (kind: IptvSourceKind) =>
     kind === "xtream" ? t("iptvKindXtream") : kind === "m3uFile" ? t("iptvKindM3uFile") : t("iptvKindM3uUrl");
   const KindIcon = ({ kind }: { kind: IptvSourceKind }) =>
-    kind === "xtream" ? <Server size={18} /> : kind === "m3uFile" ? <FileText size={18} /> : <Link2 size={18} />;
+    kind === "xtream" ? (
+      <Server size={20} strokeWidth={1.75} />
+    ) : kind === "m3uFile" ? (
+      <FileText size={20} strokeWidth={1.75} />
+    ) : (
+      <Link2 size={20} strokeWidth={1.75} />
+    );
 
   const accountLine = (info: XtreamAccount) => {
     const parts = [
@@ -218,7 +219,7 @@ export function IptvSection({ onToast }: { onToast: (message: string, action?: {
     if (source.loading) {
       return (
         <span className="flex items-center gap-1.5">
-          <LoaderCircle size={12} className="animate-spin" />
+          <LoaderCircle size={13} strokeWidth={1.75} className="animate-spin" />
           {t("iptvDownloading")}
         </span>
       );
@@ -226,7 +227,7 @@ export function IptvSection({ onToast }: { onToast: (message: string, action?: {
     if (source.error) {
       return (
         <span className="flex items-center gap-1.5 text-danger">
-          <AlertCircle size={12} />
+          <AlertCircle size={13} strokeWidth={1.75} />
           {errorText(t, source.error)}
         </span>
       );
@@ -247,92 +248,92 @@ export function IptvSection({ onToast }: { onToast: (message: string, action?: {
     <>
       <SettingsSection title={t("iptv")} description={t("iptvHint")}>
         {sources == null ? (
-          <ListRowsSkeleton />
+          <div className="px-5 py-2">
+            <ListRowsSkeleton />
+          </div>
         ) : sources.length ? (
           sources.map((source) => (
-            <div key={source.id} className={cn("flex items-center gap-4 py-3", !source.enabled && "opacity-60")}>
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
+            <div
+              key={source.id}
+              data-settings-row
+              className={cn("flex items-center gap-4 px-5 py-3.5 transition-opacity duration-150", !source.enabled && "opacity-55")}
+            >
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/[0.07] text-white/85 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.08),0_0_0_1px_rgb(255_255_255_/_0.06)]">
                 <KindIcon kind={source.kind} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-[14px] font-medium text-text">
+                <p className="flex flex-wrap items-center gap-2 text-[14.5px] font-medium tracking-[-0.01em] text-white/92">
                   <span className="truncate">{source.name}</span>
-                  <span className="shrink-0 rounded-full bg-white/8 px-2 py-0.5 text-[11.5px] font-semibold text-muted">
+                  <span className="shrink-0 rounded-full bg-white/[0.07] px-2 py-0.5 text-[11px] font-medium text-white/60">
                     {kindLabel(source.kind)}
                   </span>
                   {!source.enabled ? (
-                    <span className="shrink-0 rounded-full bg-white/8 px-2 py-0.5 text-[11.5px] font-semibold text-muted">
+                    <span className="shrink-0 rounded-full bg-white/[0.07] px-2 py-0.5 text-[11px] font-medium text-white/60">
                       {t("iptvDisabled")}
                     </span>
                   ) : null}
                 </p>
-                <p className="truncate text-[12px] text-dim">{statusLine(source)}</p>
-                {source.account ? <p className="truncate text-[12px] text-dim">{accountLine(source.account)}</p> : null}
+                <p className="tabular mt-0.5 truncate text-[12.5px] text-white/55">{statusLine(source)}</p>
+                {source.account ? <p className="tabular truncate text-[12.5px] text-white/45">{accountLine(source.account)}</p> : null}
               </div>
-              {confirmId === source.id ? (
-                <div className="flex shrink-0 items-center gap-2">
-                  <button type="button" onClick={() => void remove(source)} className="btn-press h-9 rounded-btn bg-danger px-3 text-[13px] font-semibold text-white">
-                    {t("delete")}
-                  </button>
-                  <button type="button" onClick={() => setConfirmId(null)} className="btn-press h-9 rounded-btn bg-white/10 px-3 text-[13px] font-semibold">
-                    {t("cancel")}
-                  </button>
-                </div>
-              ) : (
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => refresh(source)}
-                    disabled={source.loading || !source.enabled}
-                    aria-label={t("iptvRefresh")}
-                    title={t("iptvRefresh")}
-                    className="icon-hit grid h-9 w-9 place-items-center rounded-full text-dim hover:bg-white/8 hover:text-text disabled:opacity-50"
-                  >
-                    <RefreshCw size={16} className={source.loading ? "animate-spin" : ""} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForm(formOf(source));
-                      setError("");
-                      setAccount(null);
-                    }}
-                    aria-label={`${t("iptvEditSource")}: ${source.name}`}
-                    title={t("edit")}
-                    className="icon-hit grid h-9 w-9 place-items-center rounded-full text-dim hover:bg-white/8 hover:text-text"
-                  >
-                    <Pencil size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmId(source.id)}
-                    aria-label={t("iptvRemove")}
-                    title={t("iptvRemove")}
-                    className="icon-hit grid h-9 w-9 place-items-center rounded-full text-dim hover:bg-white/8 hover:text-text"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              )}
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => refresh(source)}
+                  disabled={source.loading || !source.enabled}
+                  aria-label={t("iptvRefresh")}
+                  title={t("iptvRefresh")}
+                  className="icon-hit grid h-10 w-10 place-items-center rounded-full text-white/50 hover:bg-white/[0.08] hover:text-white disabled:opacity-45"
+                >
+                  <RefreshCw size={16} strokeWidth={1.75} className={source.loading ? "animate-spin" : ""} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForm(formOf(source));
+                    setError("");
+                    setAccount(null);
+                  }}
+                  aria-label={`${t("iptvEditSource")}: ${source.name}`}
+                  title={t("edit")}
+                  className="icon-hit grid h-10 w-10 place-items-center rounded-full text-white/50 hover:bg-white/[0.08] hover:text-white"
+                >
+                  <Pencil size={16} strokeWidth={1.75} />
+                </button>
+                <ConfirmButton
+                  confirmLabel={t("delete")}
+                  onConfirm={() => remove(source)}
+                  trigger={(ask) => (
+                    <button
+                      type="button"
+                      onClick={ask}
+                      aria-label={t("iptvRemove")}
+                      title={t("iptvRemove")}
+                      className="icon-hit grid h-10 w-10 place-items-center rounded-full text-white/50 hover:bg-danger/15 hover:text-danger"
+                    >
+                      <Trash2 size={16} strokeWidth={1.75} />
+                    </button>
+                  )}
+                />
+              </div>
             </div>
           ))
         ) : (
-          <p className="py-4 text-[13px] text-dim">{t("iptvNoSourcesYet")}</p>
+          <p className="px-5 py-4 text-[13px] text-white/50">{t("iptvNoSourcesYet")}</p>
         )}
         {!editing ? (
-          <div className="py-4">
-            <button
-              type="button"
+          <div className="px-5 py-4">
+            <Pill
+              variant="primary"
+              icon={<Plus size={16} strokeWidth={2} />}
               onClick={() => {
                 setForm({ ...EMPTY });
                 setError("");
                 setAccount(null);
               }}
-              className={primary}
             >
-              <Plus size={16} />
               {t("iptvAddSource")}
-            </button>
+            </Pill>
           </div>
         ) : null}
       </SettingsSection>
@@ -340,7 +341,7 @@ export function IptvSection({ onToast }: { onToast: (message: string, action?: {
       {form ? (
         <SettingsSection title={form.id ? t("iptvEditSource") : t("iptvAddSource")}>
           <form
-            className="space-y-4 py-4"
+            className="space-y-4 px-5 py-4"
             onSubmit={(e) => {
               e.preventDefault();
               void save();
@@ -360,13 +361,13 @@ export function IptvSection({ onToast }: { onToast: (message: string, action?: {
               }}
             />
             <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium">{t("iptvSourceName")}</span>
+              <span className={labelClass}>{t("iptvSourceName")}</span>
               <input value={form.name} onChange={(e) => set("name", e.target.value)} placeholder={t("iptvSourceNamePlaceholder")} className={field} />
             </label>
 
             {form.kind === "m3uUrl" ? (
               <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium">{t("iptvUrl")}</span>
+                <span className={labelClass}>{t("iptvUrl")}</span>
                 <input value={form.url} onChange={(e) => set("url", e.target.value)} placeholder={t("iptvUrlPlaceholder")} className={field} spellCheck={false} />
               </label>
             ) : null}
@@ -384,14 +385,13 @@ export function IptvSection({ onToast }: { onToast: (message: string, action?: {
                       e.target.value = "";
                     }}
                   />
-                  <button type="button" onClick={() => fileInput.current?.click()} className={tonal}>
-                    <Upload size={16} />
+                  <Pill variant="tonal" icon={<Upload size={16} strokeWidth={1.75} />} onClick={() => fileInput.current?.click()}>
                     {t("iptvChooseFile")}
-                  </button>
-                  {form.fileName ? <span className="text-[13px] text-muted">{t("iptvFileChosen", { name: form.fileName })}</span> : null}
+                  </Pill>
+                  {form.fileName ? <span className="text-[13px] text-white/65">{t("iptvFileChosen", { name: form.fileName })}</span> : null}
                 </div>
                 <label className="block">
-                  <span className="mb-1.5 block text-[13px] font-medium">{t("iptvFilePath")}</span>
+                  <span className={labelClass}>{t("iptvFilePath")}</span>
                   <input
                     value={form.path}
                     onChange={(e) => set("path", e.target.value)}
@@ -399,7 +399,7 @@ export function IptvSection({ onToast }: { onToast: (message: string, action?: {
                     className={field}
                     spellCheck={false}
                   />
-                  <span className="mt-1 block text-[12px] text-dim">{t("iptvFilePathHint")}</span>
+                  <span className="mt-1 block text-[12px] text-white/45">{t("iptvFilePathHint")}</span>
                 </label>
               </div>
             ) : null}
@@ -407,17 +407,17 @@ export function IptvSection({ onToast }: { onToast: (message: string, action?: {
             {form.kind === "xtream" ? (
               <div className="space-y-3">
                 <label className="block">
-                  <span className="mb-1.5 block text-[13px] font-medium">{t("iptvXtreamUrl")}</span>
+                  <span className={labelClass}>{t("iptvXtreamUrl")}</span>
                   <input value={form.url} onChange={(e) => set("url", e.target.value)} placeholder={t("iptvServerPlaceholder")} className={field} spellCheck={false} />
-                  <span className="mt-1 block text-[12px] text-dim">{t("iptvXtreamUrlHint")}</span>
+                  <span className="mt-1 block text-[12px] text-white/45">{t("iptvXtreamUrlHint")}</span>
                 </label>
                 <div className="grid gap-3 md:grid-cols-2">
                   <label className="block">
-                    <span className="mb-1.5 block text-[13px] font-medium">{t("username")}</span>
+                    <span className={labelClass}>{t("username")}</span>
                     <input value={form.username} onChange={(e) => set("username", e.target.value)} className={field} spellCheck={false} autoComplete="off" />
                   </label>
                   <label className="block">
-                    <span className="mb-1.5 block text-[13px] font-medium">{t("password")}</span>
+                    <span className={labelClass}>{t("password")}</span>
                     <input
                       type="password"
                       value={form.password}
@@ -429,76 +429,83 @@ export function IptvSection({ onToast }: { onToast: (message: string, action?: {
                   </label>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                  <button type="button" onClick={() => void check()} disabled={checking || !form.url.trim()} className={tonal}>
-                    {checking ? <LoaderCircle size={16} className="animate-spin" /> : <Server size={16} />}
+                  <Pill
+                    variant="tonal"
+                    disabled={checking || !form.url.trim()}
+                    icon={checking ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : <Server size={16} strokeWidth={1.75} />}
+                    onClick={() => void check()}
+                  >
                     {checking ? t("iptvChecking") : t("iptvCheck")}
-                  </button>
-                  {account ? <span className="text-[13px] text-muted">{accountLine(account)}</span> : null}
+                  </Pill>
+                  {account ? <span className="tabular text-[13px] text-white/70">{accountLine(account)}</span> : null}
                 </div>
-                <SettingsRow label={t("iptvOutput")} hint={t("iptvOutputHint")}>
-                  <SegmentedControl<"ts" | "m3u8">
-                    label={t("iptvOutput")}
-                    value={form.output}
-                    options={[
-                      { value: "ts", label: t("iptvOutputTs") },
-                      { value: "m3u8", label: t("iptvOutputHls") },
-                    ]}
-                    onChange={(output) => set("output", output)}
-                  />
-                </SettingsRow>
-                <SettingsRow label={t("iptvIncludeVod")} hint={t("iptvIncludeVodHint")}>
-                  <Toggle checked={form.includeVod} onChange={(v) => set("includeVod", v)} label={t("iptvIncludeVod")} />
-                </SettingsRow>
+                <div className="overflow-hidden rounded-xl bg-white/[0.03] shadow-[inset_0_0_0_1px_rgb(255_255_255_/_0.05)] divide-y divide-white/[0.06]">
+                  <SettingsRow label={t("iptvOutput")} hint={t("iptvOutputHint")} className="px-4 py-3.5">
+                    <SegmentedControl<"ts" | "m3u8">
+                      label={t("iptvOutput")}
+                      value={form.output}
+                      options={[
+                        { value: "ts", label: t("iptvOutputTs") },
+                        { value: "m3u8", label: t("iptvOutputHls") },
+                      ]}
+                      onChange={(output) => set("output", output)}
+                    />
+                  </SettingsRow>
+                  <SettingsRow label={t("iptvIncludeVod")} hint={t("iptvIncludeVodHint")} className="px-4 py-3.5">
+                    <Toggle checked={form.includeVod} onChange={(v) => set("includeVod", v)} label={t("iptvIncludeVod")} />
+                  </SettingsRow>
+                </div>
               </div>
             ) : null}
 
             <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium">{t("iptvEpgUrl")}</span>
+              <span className={labelClass}>{t("iptvEpgUrl")}</span>
               <input value={form.epgUrl} onChange={(e) => set("epgUrl", e.target.value)} placeholder="https://…/guide.xml.gz" className={field} spellCheck={false} />
-              <span className="mt-1 block text-[12px] text-dim">{form.kind === "xtream" ? t("iptvEpgHintXtream") : t("iptvEpgHint")}</span>
+              <span className="mt-1 block text-[12px] text-white/45">{form.kind === "xtream" ? t("iptvEpgHintXtream") : t("iptvEpgHint")}</span>
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium">{t("iptvUserAgent")}</span>
+              <span className={labelClass}>{t("iptvUserAgent")}</span>
               <input value={form.userAgent} onChange={(e) => set("userAgent", e.target.value)} placeholder="VLC/3.0.20 LibVLC/3.0.20" className={field} spellCheck={false} />
-              <span className="mt-1 block text-[12px] text-dim">{t("iptvUserAgentHint")}</span>
+              <span className="mt-1 block text-[12px] text-white/45">{t("iptvUserAgentHint")}</span>
             </label>
             {form.id ? (
-              <SettingsRow label={t("iptvEnabled")} hint={t("iptvEnabledHint")}>
-                <Toggle checked={form.enabled} onChange={(v) => set("enabled", v)} label={t("iptvEnabled")} />
-              </SettingsRow>
+              <div className="overflow-hidden rounded-xl bg-white/[0.03] shadow-[inset_0_0_0_1px_rgb(255_255_255_/_0.05)]">
+                <SettingsRow label={t("iptvEnabled")} hint={t("iptvEnabledHint")} className="px-4 py-3.5">
+                  <Toggle checked={form.enabled} onChange={(v) => set("enabled", v)} label={t("iptvEnabled")} />
+                </SettingsRow>
+              </div>
             ) : null}
 
             {error ? (
               <p className="flex items-center gap-1.5 text-[13px] text-danger">
-                <AlertCircle size={14} />
+                <AlertCircle size={14} strokeWidth={1.75} />
                 {error}
               </p>
             ) : null}
-            <div className="flex flex-wrap gap-3 pt-2">
-              <button
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              <Pill
                 type="submit"
+                variant="primary"
                 disabled={
                   busy ||
                   (form.kind === "m3uUrl" && !form.url.trim()) ||
                   (form.kind === "xtream" && (!form.url.trim() || !form.username.trim() || (!form.password && !form.id))) ||
                   (form.kind === "m3uFile" && form.fileText == null && !form.path.trim() && !form.fileName)
                 }
-                className={primary}
+                icon={busy ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : undefined}
               >
-                {busy ? <LoaderCircle size={16} className="animate-spin" /> : null}
                 {t("save")}
-              </button>
-              <button
-                type="button"
+              </Pill>
+              <Pill
+                variant="tonal"
                 onClick={() => {
                   setForm(null);
                   setError("");
                   setAccount(null);
                 }}
-                className={tonal}
               >
                 {t("cancel")}
-              </button>
+              </Pill>
             </div>
           </form>
         </SettingsSection>

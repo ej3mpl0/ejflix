@@ -16,7 +16,7 @@ export function WatchedBadge({ movie, className }: { movie: Movie; className?: s
         className,
       )}
     >
-      <Check size={13} strokeWidth={3} />
+      <Check size={14} strokeWidth={2.5} />
     </span>
   );
 }

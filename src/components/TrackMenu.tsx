@@ -38,13 +38,13 @@ function Item({
         type="button"
         role="menuitemradio"
         aria-checked={selected}
-        className={`flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/8 ${
+        className={`flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-white/8 ${
           selected ? "text-white" : "text-white/85"
         }`}
         onClick={onClick}
       >
         <span className="grid w-4 shrink-0 place-items-center text-accent">
-          {selected ? <Check size={14} strokeWidth={2.5} /> : null}
+          {selected ? <Check size={16} strokeWidth={2} /> : null}
         </span>
         <span className="min-w-0 flex-1">
           <span className={`block truncate text-[14px] ${selected ? "font-semibold" : ""}`}>{primary}</span>
@@ -116,7 +116,7 @@ export function TrackMenu({
         const next = items[Math.min(items.length - 1, Math.max(0, index + (e.key === "ArrowDown" ? 1 : -1)))];
         next?.focus();
       }}
-      className="modal-enter absolute right-0 bottom-[calc(100%+14px)] max-h-[calc(100vh-190px)] w-[340px] overflow-y-auto rounded-card bg-surface/95 p-3 text-sm shadow-[0_16px_40px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(255_255_255_/_0.08)] backdrop-blur-md">
+      className="modal-enter absolute right-0 bottom-[calc(100%+14px)] max-h-[calc(100vh-190px)] w-[340px] overflow-y-auto rounded-card bg-surface/95 p-2 text-sm shadow-[0_16px_40px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(255_255_255_/_0.08)] backdrop-blur-md">
       <p className="mb-2 px-2 text-[13px] font-semibold text-muted">
         {kind === "audio" ? t("audio") : t("subtitles")}
       </p>

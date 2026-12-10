@@ -2,6 +2,7 @@ import { Logo } from "./Logo";
 import { ReleaseNotes } from "./ReleaseNotes";
 import { useI18n } from "../lib/locale-context";
 import { Dialog } from "./Dialog";
+import { Pill } from "./Pill";
 
 export function UpdateModal({ version, onClose }: { version: string; onClose: () => void }) {
   const { t } = useI18n();
@@ -23,14 +24,9 @@ export function UpdateModal({ version, onClose }: { version: string; onClose: ()
       <div className="mb-8 min-h-0 flex-1 overflow-y-auto">
         <ReleaseNotes className="space-y-2.5 text-[15px] leading-[1.6] text-muted" />
       </div>
-      <button
-        type="button"
-        data-autofocus
-        onClick={onClose}
-        className="btn-press flex h-12 w-full shrink-0 items-center justify-center rounded-btn bg-accent text-sm font-semibold text-on-accent hover:bg-accent-hover"
-      >
+      <Pill variant="primary" size="lg" data-autofocus className="w-full shrink-0" onClick={onClose}>
         {t("gotIt")}
-      </button>
+      </Pill>
     </Dialog>
   );
 }

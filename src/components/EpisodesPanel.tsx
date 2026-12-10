@@ -157,9 +157,9 @@ export function EpisodesPanel({
           type="button"
           onClick={onClose}
           aria-label={t("close")}
-          className="icon-hit grid h-9 w-9 place-items-center rounded-full text-white/70 hover:bg-white/10"
+          className="btn-press grid h-10 w-10 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white"
         >
-          <X size={18} />
+          <X size={20} strokeWidth={1.75} />
         </button>
       </div>
 
@@ -220,7 +220,7 @@ export function EpisodesPanel({
                   data-panel-episode={episode.id}
                   onClick={() => (current ? onClose() : onPlay(episode))}
                   className={cn(
-                    "group/ep relative flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors duration-150 hover:bg-white/6",
+                    "group/ep relative flex w-full items-center gap-3 rounded-card p-2 text-left transition-colors duration-150 hover:bg-white/6",
                     current && "bg-white/8",
                   )}
                   aria-current={current ? "true" : undefined}
@@ -233,13 +233,13 @@ export function EpisodesPanel({
                     {!current ? (
                       <div className="absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity duration-150 group-hover/ep:opacity-100">
                         <span className="grid h-8 w-8 place-items-center rounded-full bg-white/90 text-black">
-                          <Play size={14} fill="currentColor" className="translate-x-px" />
+                          <Play size={16} fill="currentColor" className="ml-0.5" />
                         </span>
                       </div>
                     ) : null}
                     {episode.played && !current ? (
                       <span className="absolute top-1 right-1 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-white">
-                        <Check size={12} strokeWidth={3} />
+                        <Check size={14} strokeWidth={2} />
                       </span>
                     ) : null}
                     {progress > 0 ? (

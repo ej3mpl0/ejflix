@@ -63,7 +63,7 @@ export const ContinueCard = memo(function ContinueCard({
         <div className="pointer-events-none absolute inset-0 bg-black/20 opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
         <button
           type="button"
-          className="btn-play absolute top-1/2 left-1/2 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-black opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100"
+          className="btn-play btn-press absolute top-1/2 left-1/2 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-black opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           onClick={() => onPlay(movie)}
           aria-label={`${t("play")} ${label}`}
         >
@@ -78,13 +78,13 @@ export const ContinueCard = memo(function ContinueCard({
                 {
                   id: "remove",
                   label: t("removeFromContinue"),
-                  icon: <X size={15} />,
+                  icon: <X size={16} strokeWidth={1.75} />,
                   onSelect: () => void removeProgress(movie),
                 },
                 {
                   id: "watched",
                   label: t("markWatched"),
-                  icon: <Check size={15} />,
+                  icon: <Check size={16} strokeWidth={1.75} />,
                   // Online progress lives apart from the watched flag: drop it as well.
                   onSelect: () =>
                     void setPlayed(movie, true).then(() => (movie.external ? removeProgress(movie) : undefined)),
@@ -97,9 +97,9 @@ export const ContinueCard = memo(function ContinueCard({
 <ProgressTrack percent={progress} />
         ) : null}
       </div>
-      <p className="mt-2.5 truncate text-[14.5px] font-semibold text-text">{title}</p>
-      {subtitle ? <p className="truncate text-[12px] text-muted">{subtitle}</p> : null}
-      <p className="text-[12px] text-dim tabular">
+      <p className="mt-2.5 truncate text-[15px] font-medium tracking-[-0.01em] text-white/92">{title}</p>
+      {subtitle ? <p className="tabular truncate text-[13px] font-normal tracking-normal text-white/55">{subtitle}</p> : null}
+      <p className="text-[13px] font-normal tracking-normal text-white/55 tabular">
         {started ? t("remaining", { n: remaining }) : formatRuntime(movie.runtimeTicks)}
       </p>
     </div>

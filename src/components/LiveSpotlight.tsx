@@ -3,7 +3,6 @@ import { Grid2x2Check, Grid2x2Plus, Play, Star } from "lucide-react";
 import type { Channel, EpgNow } from "../lib/types";
 import { channelInitials, formatRange, programmeProgress } from "../lib/iptv";
 import { useI18n } from "../lib/locale-context";
-import { cn } from "../lib/format";
 import { Pill } from "./Pill";
 
 /**
@@ -43,7 +42,7 @@ export function LiveSpotlight({
         type="button"
         onClick={() => onPlay(channel)}
         aria-label={`${t("watchLive")} ${channel.name}`}
-        className="group relative aspect-video w-full overflow-hidden rounded-card bg-[radial-gradient(120%_100%_at_50%_0%,rgb(255_255_255_/_0.08),transparent_70%),var(--color-surface)]"
+        className="card-depth group relative aspect-video w-full overflow-hidden rounded-card bg-[radial-gradient(120%_100%_at_50%_0%,rgb(255_255_255_/_0.08),transparent_70%),var(--color-surface)]"
       >
         <span className="absolute inset-0 m-auto grid h-[46%] w-[54%] place-items-center">
           {channel.logo && !broken ? (
@@ -75,7 +74,7 @@ export function LiveSpotlight({
           </span>
           <span className="min-w-0">
             <span className="block truncate font-semibold text-text">{channel.name}</span>
-            <span className="block truncate">
+            <span className="tabular block truncate">
               {[channel.number != null ? t("channelNumber", { n: channel.number }) : null, channel.group || null, sourceName || null]
                 .filter(Boolean)
                 .join(", ")}
@@ -111,7 +110,12 @@ export function LiveSpotlight({
           {multiview && channel.kind === "live" ? (
             <Pill
               variant="tonal"
-              icon={multiview.active ? <Grid2x2Check size={16} /> : <Grid2x2Plus size={16} />}
+              icon={
+                <span className="relative grid h-4 w-4 place-items-center">
+                  <Grid2x2Check size={16} strokeWidth={1.75} className={`icon-swap absolute ${multiview.active ? "icon-swap-on" : "icon-swap-off"}`} />
+                  <Grid2x2Plus size={16} strokeWidth={1.75} className={`icon-swap absolute ${multiview.active ? "icon-swap-off" : "icon-swap-on"}`} />
+                </span>
+              }
               aria-pressed={multiview.active}
               onClick={() => multiview.onToggle(channel)}
             >
@@ -124,9 +128,12 @@ export function LiveSpotlight({
             aria-pressed={channel.favorite}
             aria-label={channel.favorite ? t("removeFavorite") : t("addFavorite")}
             title={channel.favorite ? t("removeFavorite") : t("addFavorite")}
-            className="btn-press grid h-11 w-11 place-items-center rounded-full bg-white/12 hover:bg-white/18"
+            className="btn-press grid h-10 w-10 place-items-center rounded-full bg-white/[0.09] shadow-[inset_0_1px_0_rgb(255_255_255_/_0.07),0_0_0_1px_rgb(255_255_255_/_0.06)] hover:bg-white/[0.15]"
           >
-            <Star size={17} className={cn(channel.favorite && "fill-star text-star")} />
+            <span className="relative grid h-4 w-4 place-items-center">
+              <Star size={16} strokeWidth={1.75} fill="currentColor" className={`icon-swap absolute text-star ${channel.favorite ? "icon-swap-on" : "icon-swap-off"}`} />
+              <Star size={16} strokeWidth={1.75} className={`icon-swap absolute ${channel.favorite ? "icon-swap-off" : "icon-swap-on"}`} />
+            </span>
           </button>
         </div>
       </div>

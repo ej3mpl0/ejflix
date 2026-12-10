@@ -8,7 +8,6 @@ import {
   Compass,
   FileVideo,
   Film,
-  Globe,
   Heart,
   Home as HomeIcon,
   Keyboard,
@@ -27,9 +26,10 @@ import {
 } from "lucide-react";
 import type { AddonCatalog, Movie } from "../lib/types";
 import { api } from "../lib/api";
-import { metaToMovie } from "../lib/addons";
+import { CINEMETA_SEARCH_CATALOGS, metaToMovie, pickSearchCatalogs } from "../lib/addons";
 import { cn } from "../lib/format";
 import { useI18n } from "../lib/locale-context";
+import { DiscordIcon } from "./DiscordIcon";
 import { isParentalBlocked, useParental } from "../lib/parental";
 import { useSettings } from "../lib/settings-context";
 import type { MessageKey } from "../lib/i18n";
@@ -41,7 +41,7 @@ import { Shimmer } from "./Shimmer";
 const RECENT_KEY = "ejflix.palette.recent";
 const RECENT_MAX = 6;
 const TITLE_MAX = 8;
-const DEBOUNCE_MS = 250;
+const DEBOUNCE_MS = 150;
 /** Online catalogs asked per query (the palette is a quick jump, not the full search). */
 const MAX_CATALOGS = 3;
 
@@ -92,18 +92,18 @@ function saveRecent(userId: string, list: Recent[]) {
 }
 
 const SECTIONS: Array<{ id: SettingsSectionId; label: MessageKey; icon: ReactNode }> = [
-  { id: "appearance", label: "general", icon: <Palette size={16} /> },
-  { id: "playback", label: "playback", icon: <Play size={16} /> },
-  { id: "addons", label: "addons", icon: <Puzzle size={16} /> },
-  { id: "torrents", label: "torrentsTitle", icon: <Film size={16} /> },
-  { id: "iptv", label: "iptv", icon: <Tv size={16} /> },
-  { id: "jellyfin", label: "jellyfinTitle", icon: <Server size={16} /> },
-  { id: "discord", label: "discord", icon: <Globe size={16} /> },
-  { id: "account", label: "account", icon: <Users size={16} /> },
-  { id: "parental", label: "parentalTitle", icon: <ShieldCheck size={16} /> },
-  { id: "trakt", label: "traktTitle", icon: <Clapperboard size={16} /> },
-  { id: "updates", label: "updates", icon: <Sparkles size={16} /> },
-  { id: "about", label: "about", icon: <SettingsIcon size={16} /> },
+  { id: "appearance", label: "general", icon: <Palette size={16} strokeWidth={1.75} /> },
+  { id: "playback", label: "playback", icon: <Play size={16} strokeWidth={1.75} /> },
+  { id: "addons", label: "addons", icon: <Puzzle size={16} strokeWidth={1.75} /> },
+  { id: "torrents", label: "torrentsTitle", icon: <Film size={16} strokeWidth={1.75} /> },
+  { id: "iptv", label: "iptv", icon: <Tv size={16} strokeWidth={1.75} /> },
+  { id: "jellyfin", label: "jellyfinTitle", icon: <Server size={16} strokeWidth={1.75} /> },
+  { id: "discord", label: "discord", icon: <DiscordIcon size={16} /> },
+  { id: "account", label: "account", icon: <Users size={16} strokeWidth={1.75} /> },
+  { id: "parental", label: "parentalTitle", icon: <ShieldCheck size={16} strokeWidth={1.75} /> },
+  { id: "trakt", label: "traktTitle", icon: <Clapperboard size={16} strokeWidth={1.75} /> },
+  { id: "updates", label: "updates", icon: <Sparkles size={16} strokeWidth={1.75} /> },
+  { id: "about", label: "about", icon: <SettingsIcon size={16} strokeWidth={1.75} /> },
 ];
 
 /**
@@ -144,7 +144,9 @@ export function CommandPalette({
   const [active, setActive] = useState(0);
   const [titles, setTitles] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(false);
-  const [catalogs, setCatalogs] = useState<AddonCatalog[]>([]);
+  const [catalogs, setCatalogs] = useState<AddonCatalog[]>(() =>
+    settings.addons.cinemeta ? CINEMETA_SEARCH_CATALOGS : [],
+  );
   const [recent, setRecent] = useState<Recent[]>(() => loadRecent(userId));
   const parental = useParental();
   // Recent titles wait for the parental check: one remembered before a limit was set
@@ -160,11 +162,13 @@ export function CommandPalette({
       .addonsList()
       .then((addons) => {
         if (!alive) return;
-        const searchable = [...addons]
-          .sort((a, b) => Number(a.builtin) - Number(b.builtin))
-          .flatMap((addon) => addon.catalogs)
-          .filter((c) => c.searchable && (c.type === "movie" || c.type === "series"));
-        setCatalogs(searchable.slice(0, MAX_CATALOGS));
+        const next = pickSearchCatalogs(addons, MAX_CATALOGS);
+        setCatalogs((current) =>
+          current.length === next.length &&
+          current.every((c, i) => c.addonUrl === next[i].addonUrl && c.type === next[i].type && c.id === next[i].id)
+            ? current
+            : next,
+        );
       })
       .catch(() => undefined);
     return () => {
@@ -210,7 +214,7 @@ export function CommandPalette({
     };
   }, [parental, userId]);
 
-  // Titles: server first, then online ones it does not have.
+  // Titles: server first, then online ones it does not have, painted as sources answer.
   useEffect(() => {
     const id = ++request.current;
     if (trimmed.length < 2) {
@@ -219,27 +223,64 @@ export function CommandPalette({
       return;
     }
     setLoading(true);
-    const handle = window.setTimeout(async () => {
-      const [server, online] = await Promise.all([
-        hasServer ? api.searchItems(trimmed).catch(() => [] as Movie[]) : Promise.resolve([] as Movie[]),
-        Promise.all(
-          catalogs.map((c) =>
-            api.addonCatalog({ addonUrl: c.addonUrl, type: c.type, id: c.id, search: trimmed }).catch(() => []),
-          ),
-        ),
-      ]);
-      if (id !== request.current) return;
-      const known = new Set(server.map((m) => m.providerIds.Imdb).filter(Boolean));
-      const seen = new Set<string>();
-      const extra: Movie[] = [];
-      for (const movie of online.flat().map(metaToMovie)) {
-        const imdb = movie.external?.imdb;
-        if (seen.has(movie.id) || (imdb && known.has(imdb))) continue;
-        seen.add(movie.id);
-        extra.push(movie);
+    const handle = window.setTimeout(() => {
+      let server: Movie[] = [];
+      const lists: (Movie[] | null)[] = catalogs.map(() => null);
+      let pending = catalogs.length + (hasServer ? 1 : 0);
+      const paint = () => {
+        if (id !== request.current) return;
+        const known = new Set(server.map((m) => m.providerIds.Imdb).filter(Boolean));
+        const seen = new Set<string>();
+        const extra: Movie[] = [];
+        const groups = lists.filter((list): list is Movie[] => Boolean(list?.length));
+        const maxLen = Math.max(...groups.map((g) => g.length), 0);
+        // Interleave by rank across catalogs so top movies and top series both surface.
+        for (let rank = 0; rank < maxLen && extra.length < TITLE_MAX; rank++) {
+          for (const group of groups) {
+            const movie = group[rank];
+            if (!movie) continue;
+            const imdb = movie.external?.imdb;
+            if (seen.has(movie.id) || (imdb && known.has(imdb))) continue;
+            seen.add(movie.id);
+            extra.push(movie);
+            if (extra.length >= TITLE_MAX) break;
+          }
+        }
+        setTitles([...server, ...extra].slice(0, TITLE_MAX));
+        setLoading(pending > 0);
+      };
+      if (pending === 0) {
+        paint();
+        return;
       }
-      setTitles([...server, ...extra].slice(0, TITLE_MAX));
-      setLoading(false);
+      const done = () => {
+        pending--;
+        paint();
+      };
+      if (hasServer) {
+        api
+          .searchItems(trimmed)
+          .then((list) => {
+            server = list;
+          })
+          .catch(() => {
+            server = [];
+          })
+          .finally(done);
+      }
+      catalogs.forEach((c, i) => {
+        api
+          .addonCatalog({ addonUrl: c.addonUrl, type: c.type, id: c.id, search: trimmed })
+          .then(
+            (metas) => {
+              lists[i] = metas.map(metaToMovie);
+            },
+            () => {
+              lists[i] = [];
+            },
+          )
+          .finally(done);
+      });
     }, DEBOUNCE_MS);
     return () => window.clearTimeout(handle);
   }, [trimmed, hasServer, catalogs]);
@@ -259,9 +300,9 @@ export function CommandPalette({
       .filter(Boolean)
       .join(" · "),
     icon: movie.posterUrl ? (
-      <img src={movie.posterUrl} alt="" className="h-9 w-6 rounded-[3px] object-cover" />
+      <img src={movie.posterUrl} alt="" className="img-outline h-9 w-6 rounded-[3px] object-cover" />
     ) : (
-      <Film size={16} />
+      <Film size={16} strokeWidth={1.75} />
     ),
     movie,
     run: () => onOpen(movie),
@@ -278,14 +319,14 @@ export function CommandPalette({
       run: () => onView(view),
     });
     return [
-      go("home", t("home"), <HomeIcon size={16} />, "inicio home"),
-      go("discover", t("discover"), <Compass size={16} />, "descubrir discover explore"),
-      go("mylist", t("myList"), <Heart size={16} />, "mi lista my list favoritos favorites"),
-      go("calendar", t("calendar"), <CalendarDays size={16} />, "calendario calendar estrenos upcoming episodios episodes"),
-      go("player", t("playerTab"), <FileVideo size={16} />, "reproductor player archivo file local video arrastrar drop"),
-      ...(hasTv ? [go("tv", t("liveTv"), <Tv size={16} />, "tv iptv canales channels directo live")] : []),
-      ...(hasServer ? [go("myserver", t("myServer"), <Film size={16} />, "jellyfin servidor server")] : []),
-      go("settings", t("settings"), <SettingsIcon size={16} />, "ajustes settings preferencias"),
+      go("home", t("home"), <HomeIcon size={16} strokeWidth={1.75} />, "inicio home"),
+      go("discover", t("discover"), <Compass size={16} strokeWidth={1.75} />, "descubrir discover explore"),
+      go("mylist", t("myList"), <Heart size={16} strokeWidth={1.75} />, "mi lista my list favoritos favorites"),
+      go("calendar", t("calendar"), <CalendarDays size={16} strokeWidth={1.75} />, "calendario calendar estrenos upcoming episodios episodes"),
+      go("player", t("playerTab"), <FileVideo size={16} strokeWidth={1.75} />, "reproductor player archivo file local video arrastrar drop"),
+      ...(hasTv ? [go("tv", t("liveTv"), <Tv size={16} strokeWidth={1.75} />, "tv iptv canales channels directo live")] : []),
+      ...(hasServer ? [go("myserver", t("myServer"), <Film size={16} strokeWidth={1.75} />, "jellyfin servidor server")] : []),
+      go("settings", t("settings"), <SettingsIcon size={16} strokeWidth={1.75} />, "ajustes settings preferencias"),
       ...SECTIONS.map(
         (section): Entry => ({
           id: `settings:${section.id}`,
@@ -301,7 +342,7 @@ export function CommandPalette({
         id: "action:switch-profile",
         group: "actions",
         label: t("switchProfile"),
-        icon: <Users size={16} />,
+        icon: <Users size={16} strokeWidth={1.75} />,
         keywords: "perfil profile usuario user",
         run: onSwitchProfile,
       },
@@ -309,7 +350,7 @@ export function CommandPalette({
         id: "action:amoled",
         group: "actions",
         label: settings.appearance.amoled ? t("paletteAmoledOff") : t("paletteAmoledOn"),
-        icon: <Moon size={16} />,
+        icon: <Moon size={16} strokeWidth={1.75} />,
         keywords: "tema theme amoled negro black oscuro dark",
         run: () => void update({ appearance: { amoled: !settings.appearance.amoled } }),
       },
@@ -317,7 +358,7 @@ export function CommandPalette({
         id: "action:trailers",
         group: "actions",
         label: settings.appearance.autoplayTrailers ? t("paletteTrailersOff") : t("paletteTrailersOn"),
-        icon: <Film size={16} />,
+        icon: <Film size={16} strokeWidth={1.75} />,
         keywords: "trailer trailers tráiler autoplay",
         run: () => void update({ appearance: { autoplayTrailers: !settings.appearance.autoplayTrailers } }),
       },
@@ -325,7 +366,7 @@ export function CommandPalette({
         id: "action:shortcuts",
         group: "actions",
         label: t("keyboardShortcuts"),
-        icon: <Keyboard size={16} />,
+        icon: <Keyboard size={16} strokeWidth={1.75} />,
         keywords: "atajos shortcuts teclado keyboard mando gamepad",
         run: onShortcuts,
       },
@@ -335,7 +376,8 @@ export function CommandPalette({
               id: "action:party",
               group: "actions" as const,
               label: t("partyJoinTitle"),
-              icon: <PartyPopper size={16} />,
+              hint: "Beta",
+              icon: <PartyPopper size={16} strokeWidth={1.75} />,
               keywords: "party watch together grupo juntos sesión código code unirse join",
               run: onParty,
             },
@@ -368,7 +410,7 @@ export function CommandPalette({
       id: "action:search",
       group: "titles",
       label: t("paletteSearchAll", { query: trimmed }),
-      icon: <Search size={16} />,
+      icon: <Search size={16} strokeWidth={1.75} />,
       run: () => onSearch(trimmed),
     };
     return [...titles.map((movie) => titleEntry(movie, "titles")), search, ...matching];
@@ -402,13 +444,13 @@ export function CommandPalette({
       onEscape={onClose}
       onBackdrop={onClose}
       z="z-[80]"
-      className="w-[min(640px,94vw)] self-start overflow-hidden rounded-card bg-panel shadow-[0_24px_80px_rgb(0_0_0_/_0.6),0_0_0_1px_rgb(255_255_255_/_0.08)] mt-[12vh]"
+      className="mt-[12vh] w-[min(640px,94vw)] self-start overflow-hidden rounded-2xl bg-panel shadow-[0_24px_80px_rgb(0_0_0_/_0.6),0_0_0_1px_rgb(255_255_255_/_0.08)]"
     >
       <h2 id="palette-title" className="sr-only">
         {t("paletteTitle")}
       </h2>
       <div className="flex items-center gap-3 border-b border-white/8 px-4">
-        <Command size={17} className="shrink-0 text-dim" aria-hidden />
+        <Command size={16} strokeWidth={1.75} className="shrink-0 text-dim" aria-hidden />
         <input
           data-autofocus
           value={query}
@@ -436,7 +478,7 @@ export function CommandPalette({
           placeholder={t("palettePlaceholder")}
           className="field-own-focus h-14 min-w-0 flex-1 bg-transparent text-[15px] text-text outline-none placeholder:text-dim"
         />
-        <kbd className="hidden h-6 items-center rounded-md border border-white/15 bg-white/8 px-1.5 text-[11px] font-semibold text-muted sm:inline-flex">
+        <kbd className="hidden h-6 items-center rounded-md bg-white/8 px-1.5 text-[11px] font-semibold text-muted shadow-[0_0_0_1px_oklch(1_0_0_/_0.14)] sm:inline-flex">
           Esc
         </kbd>
       </div>
@@ -457,7 +499,7 @@ export function CommandPalette({
               <p className="px-3 pt-2.5 pb-1 text-[13px] font-semibold text-muted">
                 {entry.group === "recent" ? (
                   <span className="inline-flex items-center gap-1.5">
-                    <Clock size={11} />
+                    <Clock size={14} />
                     {groupLabel.recent}
                   </span>
                 ) : (
@@ -473,14 +515,14 @@ export function CommandPalette({
               onMouseMove={() => setActive(i)}
               onClick={() => run(entry)}
               className={cn(
-                "flex min-h-11 cursor-pointer items-center gap-3 rounded-btn px-3 py-1.5",
+                "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 transition-colors duration-100",
                 i === current ? "bg-accent-soft text-text" : "text-text/90",
               )}
             >
               <span className={cn("grid w-6 shrink-0 place-items-center", i === current ? "text-accent" : "text-dim")}>{entry.icon}</span>
               <span className="min-w-0 flex-1 truncate text-[14px]">{entry.label}</span>
-              {entry.hint ? <span className="shrink-0 truncate text-[12px] text-dim">{entry.hint}</span> : null}
-              {i === current ? <ArrowRight size={14} className="shrink-0 text-accent" aria-hidden /> : null}
+              {entry.hint ? <span className="tabular shrink-0 truncate text-[12px] text-dim">{entry.hint}</span> : null}
+              {i === current ? <ArrowRight size={14} strokeWidth={1.75} className="shrink-0 text-accent" aria-hidden /> : null}
             </div>
           </div>
         ))}

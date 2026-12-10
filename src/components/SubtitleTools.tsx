@@ -46,20 +46,20 @@ export function DelayStepper({
 }) {
   const { t } = useI18n();
   const step = (dir: number) => onChange(Math.round((value + dir * 0.1) * 10) / 10);
-  const button = "grid h-8 w-8 place-items-center rounded-full bg-white/8 text-white hover:bg-white/15";
+  const button = "btn-press relative grid h-8 w-8 place-items-center rounded-full bg-white/8 text-white hover:bg-white/15 after:absolute after:-inset-1";
   return (
     <div className="flex items-center justify-between gap-2 px-2 py-1.5">
       <span className="text-[13px] text-white/85">{label}</span>
-      <span className="flex items-center gap-1.5">
+      <span className="flex items-center gap-2">
         <button type="button" className={button} aria-label={`${label} −0.1 s`} onClick={() => step(-1)}>
-          <Minus size={14} />
+          <Minus size={16} strokeWidth={1.75} />
         </button>
         <span className="min-w-[52px] text-center text-[13px] text-white tabular" aria-live="polite">
           {value > 0 ? "+" : ""}
           {value.toFixed(1)} s
         </span>
         <button type="button" className={button} aria-label={`${label} +0.1 s`} onClick={() => step(1)}>
-          <Plus size={14} />
+          <Plus size={16} strokeWidth={1.75} />
         </button>
         {/* Kept in the layout at 0 so the steppers do not jump around. */}
         <button
@@ -68,9 +68,9 @@ export function DelayStepper({
           aria-label={`${label}: ${t("resetDelay")}`}
           disabled={value === 0}
           onClick={() => onChange(0)}
-          className="grid h-8 w-8 place-items-center rounded-full text-white/80 hover:bg-white/10 disabled:invisible"
+          className="btn-press relative grid h-8 w-8 place-items-center rounded-full text-white/80 hover:bg-white/10 disabled:invisible after:absolute after:-inset-1"
         >
-          <RotateCcw size={14} />
+          <RotateCcw size={16} strokeWidth={1.75} />
         </button>
       </span>
     </div>
@@ -114,12 +114,12 @@ export function SubtitleTools({
       <DelayStepper label={t("subDelay")} value={delay} onChange={onDelay} />
       <div className="flex items-center justify-between gap-2 px-2 py-1.5">
         <span className="text-[13px] text-white/85">{t("subSize")}</span>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-2">
           <button
             type="button"
             aria-label={t("subSmaller")}
             onClick={() => setScale(subScale - 0.1)}
-            className="grid h-8 w-8 place-items-center rounded-full bg-white/8 text-[11px] font-bold text-white hover:bg-white/15"
+            className="btn-press relative grid h-8 w-8 place-items-center rounded-full bg-white/8 text-[11px] font-bold text-white hover:bg-white/15 after:absolute after:-inset-1"
           >
             A
           </button>
@@ -128,7 +128,7 @@ export function SubtitleTools({
             type="button"
             aria-label={t("subBigger")}
             onClick={() => setScale(subScale + 0.1)}
-            className="grid h-8 w-8 place-items-center rounded-full bg-white/8 text-[16px] font-bold text-white hover:bg-white/15"
+            className="btn-press relative grid h-8 w-8 place-items-center rounded-full bg-white/8 text-[16px] font-bold text-white hover:bg-white/15 after:absolute after:-inset-1"
           >
             A
           </button>
@@ -136,7 +136,7 @@ export function SubtitleTools({
       </div>
       <div className="flex items-center justify-between gap-2 px-2 py-1.5">
         <span className="text-[13px] text-white/85">{t("subColor")}</span>
-        <span className="flex gap-1.5" role="radiogroup" aria-label={t("subColor")}>
+        <span className="flex gap-4" role="radiogroup" aria-label={t("subColor")}>
           {COLORS.map((color) => (
             <button
               key={color}
@@ -149,7 +149,7 @@ export function SubtitleTools({
                 void api.playerSetProp("sub-color", color);
               }}
               className={cn(
-                "h-6 w-6 rounded-full ring-offset-2 ring-offset-panel",
+                "btn-press relative h-6 w-6 rounded-full ring-offset-2 ring-offset-surface after:absolute after:-inset-2",
                 subColor === color ? "ring-2 ring-white" : "ring-1 ring-white/20",
               )}
               style={{ backgroundColor: color }}
@@ -171,7 +171,7 @@ export function SubtitleTools({
                 void api.playerSetProp("sub-background", kind);
               }}
               className={cn(
-                "h-7 rounded-full px-2.5 text-[12px]",
+                "btn-press relative h-7 rounded-full px-2.5 text-[12px] after:absolute after:inset-x-0 after:-inset-y-1.5",
                 subBackground === kind ? "bg-white text-black" : "text-white/80 hover:text-white",
               )}
             >
@@ -182,15 +182,15 @@ export function SubtitleTools({
       </div>
       <div className="flex items-center justify-between gap-2 px-2 py-1.5">
         <span className="text-[13px] text-white/85">{t("subPosition")}</span>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-2">
           <button
             type="button"
             aria-label={t("subLower")}
             disabled={subPos >= 100}
             onClick={() => setPos(subPos + SUB_POS_STEP)}
-            className="grid h-8 w-8 place-items-center rounded-full bg-white/8 text-white hover:bg-white/15 disabled:opacity-40"
+            className="btn-press relative grid h-8 w-8 place-items-center rounded-full bg-white/8 text-white hover:bg-white/15 disabled:opacity-40 after:absolute after:-inset-1"
           >
-            <ChevronDown size={15} />
+            <ChevronDown size={16} strokeWidth={1.75} />
           </button>
           <span className="min-w-[64px] text-center text-[12px] text-white tabular">{subPosLabel(subPos, t)}</span>
           <button
@@ -198,9 +198,9 @@ export function SubtitleTools({
             aria-label={t("subHigher")}
             disabled={subPos <= 60}
             onClick={() => setPos(subPos - SUB_POS_STEP)}
-            className="grid h-8 w-8 place-items-center rounded-full bg-white/8 text-white hover:bg-white/15 disabled:opacity-40"
+            className="btn-press relative grid h-8 w-8 place-items-center rounded-full bg-white/8 text-white hover:bg-white/15 disabled:opacity-40 after:absolute after:-inset-1"
           >
-            <ChevronUp size={15} />
+            <ChevronUp size={16} strokeWidth={1.75} />
           </button>
         </span>
       </div>
@@ -219,7 +219,7 @@ export function SubtitleTools({
                   void api.playerSetProp("sub-outline", option.value);
                 }}
                 className={cn(
-                  "h-7 rounded-full px-2.5 text-[12px]",
+                  "btn-press relative h-7 rounded-full px-2.5 text-[12px] after:absolute after:inset-x-0 after:-inset-y-1.5",
                   subOutline === option.value ? "bg-white text-black" : "text-white/80 hover:text-white",
                 )}
               >
@@ -232,17 +232,17 @@ export function SubtitleTools({
       <button
         type="button"
         onClick={onSearchOnline}
-        className="mt-1 flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-white/85 hover:bg-white/8"
+        className="mt-1 flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-white/85 transition-colors duration-150 hover:bg-white/8"
       >
-        <Globe size={15} />
+        <Globe size={16} strokeWidth={1.75} />
         {t("subSearchOnline")}
       </button>
       <button
         type="button"
         onClick={() => file.current?.click()}
-        className="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-white/85 hover:bg-white/8"
+        className="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-white/85 transition-colors duration-150 hover:bg-white/8"
       >
-        <FileUp size={15} />
+        <FileUp size={16} strokeWidth={1.75} />
         {t("subLoadFile")}
       </button>
       {loadError ? <p className="px-2 pb-1 text-[12px] text-danger">{loadError}</p> : null}

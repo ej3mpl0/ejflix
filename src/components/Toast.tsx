@@ -24,7 +24,7 @@ export function ToastStack({ toasts, onDismiss }: { toasts: ToastType[]; onDismi
                 toast.action?.run();
                 onDismiss(toast.id);
               }}
-              className="shrink-0 rounded-md px-2 py-0.5 text-[13px] font-semibold text-accent hover:bg-white/8"
+              className="btn-press shrink-0 rounded-lg px-2 py-0.5 text-[13px] font-semibold text-accent hover:bg-white/8"
             >
               {toast.action.label}
             </button>
@@ -33,9 +33,9 @@ export function ToastStack({ toasts, onDismiss }: { toasts: ToastType[]; onDismi
             type="button"
             aria-label={t("close")}
             onClick={() => onDismiss(toast.id)}
-            className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-dim hover:bg-white/10 hover:text-text"
+            className="btn-press relative grid h-7 w-7 shrink-0 place-items-center rounded-full text-dim hover:bg-white/10 hover:text-text after:absolute after:top-1/2 after:left-1/2 after:h-10 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2"
           >
-            <X size={13} />
+            <X size={16} strokeWidth={1.75} />
           </button>
         </div>
       ))}

@@ -358,7 +358,10 @@ export function Home({
       }
       // Leaving the search view empties the box, so the header stops showing a stale query.
       if (next !== "search") setSearch("");
-      if (next === viewRef.current) return;
+      if (next === viewRef.current) {
+        scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
       remember();
       setView(next);
       scroller.current?.scrollTo({ top: 0 });
@@ -555,7 +558,7 @@ export function Home({
     <div className="grid h-full place-items-center px-6">
       <EmptyState
         large
-        icon={<WifiOff size={26} />}
+        icon={<WifiOff size={24} strokeWidth={1.75} />}
         title={t("cannotConnect")}
         hint={error || libError}
         action={{
@@ -572,7 +575,7 @@ export function Home({
     <div className="px-page pt-16">
       <EmptyState
         large
-        icon={<Puzzle size={26} />}
+        icon={<Puzzle size={24} strokeWidth={1.75} />}
         title={t("noAddonsYet")}
         hint={t("noAddonsYetHint")}
         action={{ label: t("importAddons"), icon: <Download size={16} />, onClick: importAddons }}

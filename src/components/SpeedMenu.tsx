@@ -48,17 +48,17 @@ export function SpeedMenu({ speed, onSelect }: { speed: number; onSelect: (speed
                 role="radio"
                 aria-checked={active}
                 tabIndex={active ? 0 : -1}
-                className="group/speed relative grid h-8 w-8 place-items-center rounded-full"
+                className="btn-press group/speed relative grid h-10 w-10 place-items-center rounded-full"
                 onClick={() => onSelect(value)}
                 aria-label={formatSpeed(value)}
               >
                 <span
-                  className={`block rounded-full transition-[width,height,background-color] duration-150 ${
-                    active ? "h-4 w-4 bg-accent" : "h-2.5 w-2.5 bg-white/60 group-hover/speed:bg-white"
+                  className={`block h-4 w-4 rounded-full transition-[transform,background-color] duration-150 ease-std ${
+                    active ? "scale-100 bg-accent" : "scale-[0.625] bg-white/60 group-hover/speed:bg-white"
                   }`}
                 />
                 <span
-                  className={`absolute top-9 whitespace-nowrap text-[12px] tabular ${
+                  className={`absolute top-10 whitespace-nowrap text-[12px] tabular ${
                     active ? "font-semibold text-white" : "text-white/70"
                   }`}
                 >

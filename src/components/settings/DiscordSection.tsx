@@ -8,7 +8,7 @@ import { useI18n } from "../../lib/locale-context";
 import { useSettings } from "../../lib/settings-context";
 import { SettingsRow, SettingsSection } from "./SettingsSection";
 import { Toggle } from "./Toggle";
-import { fieldClass as field } from "../../lib/ui";
+import { fieldClass as field, labelClass } from "../../lib/ui";
 import { Mark } from "../Mark";
 
 const VARIABLES = ["{title}", "{episode}", "{year}", "{type}", "{source}"];
@@ -111,13 +111,13 @@ export function DiscordSection() {
     : status?.connected
       ? { text: t("discordConnected"), tone: "text-success" }
       : status?.error
-        ? { text: `${t("discordDisconnected")} · ${status.error}`, tone: "text-dim" }
-        : { text: t("discordIdle"), tone: "text-dim" };
+        ? { text: `${t("discordDisconnected")} · ${status.error}`, tone: "text-white/50" }
+        : { text: t("discordIdle"), tone: "text-white/50" };
 
   return (
     <>
       <SettingsSection title={t("discord")} description={t("discordHint")}>
-        <SettingsRow label={t("discordEnable")} hint={statusLine?.text}>
+        <SettingsRow label={t("discordEnable")} hint={statusLine?.text} hintTone={statusLine?.tone}>
           <div className="flex items-center gap-3">
             {statusLine ? (
               <span
@@ -155,10 +155,10 @@ export function DiscordSection() {
       </SettingsSection>
 
       <SettingsSection title={t("discordPreview")} description={t("discordTemplateHint")}>
-        <div className="grid gap-6 py-4 md:grid-cols-[1fr_300px]">
+        <div className="grid gap-6 px-5 py-5 md:grid-cols-[1fr_300px]">
           <div className="space-y-4">
             <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium">{t("discordDetails")}</span>
+              <span className={labelClass}>{t("discordDetails")}</span>
               <input
                 ref={detailsRef}
                 value={details}
@@ -170,7 +170,7 @@ export function DiscordSection() {
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium">{t("discordState")}</span>
+              <span className={labelClass}>{t("discordState")}</span>
               <input
                 ref={stateRef}
                 value={state}
@@ -181,7 +181,7 @@ export function DiscordSection() {
                 className={field}
               />
             </label>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
               {VARIABLES.map((v) => (
                 <button
                   key={v}
@@ -190,7 +190,7 @@ export function DiscordSection() {
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => insert(v)}
                   title={t("discordInsertVar")}
-                  className="rounded-md bg-white/6 px-2 py-0.5 font-mono text-[12px] text-muted hover:bg-white/12 hover:text-text"
+                  className="btn-press inline-flex h-8 items-center rounded-lg bg-white/[0.06] px-2.5 font-mono text-[12px] text-white/75 shadow-[inset_0_0_0_1px_rgb(255_255_255_/_0.07)] hover:bg-white/[0.12] hover:text-white"
                 >
                   {v}
                 </button>
@@ -199,16 +199,16 @@ export function DiscordSection() {
                 type="button"
                 onClick={resetTemplates}
                 disabled={details === "{title}" && state === "{episode}"}
-                className="ml-auto inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[12px] font-medium text-dim hover:bg-white/8 hover:text-text disabled:opacity-40"
+                className="btn-press ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-white/55 hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
               >
-                <RotateCcw size={12} />
+                <RotateCcw size={14} strokeWidth={1.75} />
                 {t("discordResetTemplates")}
               </button>
             </div>
           </div>
 
           {/* Discord-style card: poster with the ejFlix j in its corner (the j alone without a poster). */}
-          <div className="self-start rounded-2xl bg-[#111214] p-4 text-white shadow-[0_0_0_1px_rgb(255_255_255_/_0.08)]">
+          <div className="self-start rounded-2xl bg-[#111214] p-4 text-white shadow-[0_8px_24px_rgb(0_0_0_/_0.35),0_0_0_1px_rgb(255_255_255_/_0.08)]">
             <p className="mb-3 truncate text-[13px] font-bold text-white/90">
               {t("discordWatching", { what: previewHeader })}
             </p>
@@ -216,8 +216,8 @@ export function DiscordSection() {
               <div className="relative h-[72px] w-[72px] shrink-0">
                 {prefs.showPoster ? (
                   <>
-                    <div className="grid h-full w-full place-items-center overflow-hidden rounded-lg bg-[linear-gradient(160deg,#3d5a2a,#16210f)] text-white/80">
-                      <Film size={26} />
+                    <div className="img-outline grid h-full w-full place-items-center overflow-hidden rounded-lg bg-[linear-gradient(160deg,#3d5a2a,#16210f)] text-white/80">
+                      <Film size={24} strokeWidth={1.75} />
                     </div>
                     <span className="absolute -right-1.5 -bottom-1.5 grid h-[26px] w-[26px] place-items-center rounded-full bg-base ring-4 ring-[#111214]">
                       <Mark size={20} />

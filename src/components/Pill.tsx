@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../lib/format";
 
-type Variant = "primary" | "tonal" | "ghost" | "danger";
+type Variant = "primary" | "tonal" | "ghost" | "danger" | "danger-tonal";
 
 /**
  * Button primitive: accent-filled `primary`, translucent `tonal`, borderless `ghost`, and
@@ -28,14 +28,15 @@ export function Pill({
       {...rest}
       className={cn(
         "btn-press inline-flex shrink-0 items-center justify-center gap-2 font-semibold whitespace-nowrap disabled:opacity-[var(--opacity-disabled)] disabled:active:scale-100",
-        size === "sm" && "h-9 px-4 text-[13px]",
-        size === "md" && "h-11 px-5 text-[14px]",
-        size === "lg" && "h-12 px-7 text-[15px]",
+        size === "sm" && (icon ? "h-9 pl-3.5 pr-4 text-[13px]" : "h-9 px-4 text-[13px]"),
+        size === "md" && (icon ? "h-10 pl-3.5 pr-4 text-[14px]" : "h-10 px-4.5 text-[14px]"),
+        size === "lg" && (icon ? "h-12 pl-6 pr-7 text-[15px]" : "h-12 px-7 text-[15px]"),
         "rounded-pill",
         variant === "primary" && "bg-accent text-on-accent hover:bg-accent-hover",
-        variant === "tonal" && "bg-white/12 text-text hover:bg-white/18",
-        variant === "ghost" && "bg-transparent text-text hover:bg-white/8",
+        variant === "tonal" && "bg-white/[0.09] text-text shadow-[inset_0_1px_0_rgb(255_255_255_/_0.07),0_0_0_1px_rgb(255_255_255_/_0.06)] hover:bg-white/[0.15]",
+        variant === "ghost" && "bg-transparent text-white/75 hover:bg-white/[0.08] hover:text-text",
         variant === "danger" && "bg-danger text-white hover:bg-[color-mix(in_oklab,var(--color-danger)_88%,white)]",
+        variant === "danger-tonal" && "bg-danger/12 text-danger shadow-[inset_0_0_0_1px_rgb(255_107_107_/_0.2)] hover:bg-danger/20",
         className,
       )}
     >

@@ -22,6 +22,7 @@ import {
 import { Chip } from "../components/Chip";
 import { EmptyState } from "../components/EmptyState";
 import { PosterCard } from "../components/PosterCard";
+import { SegmentedControl } from "../components/settings/SegmentedControl";
 import { VirtualGrid } from "../components/VirtualGrid";
 import { ScrollRow } from "../components/ScrollRow";
 import { Shimmer } from "../components/Shimmer";
@@ -216,7 +217,7 @@ export function PersonPage({
       gapX={14}
       gapY={14}
       aspectRatio={2 / 3}
-      extraHeight={44}
+      extraHeight={48}
       renderItem={(credit, i) => (
         <PosterCard
           movie={creditMovies.get(credit.imdb) ?? creditToMovie(credit)}
@@ -324,7 +325,7 @@ export function PersonPage({
                 ) : null}
 
                 {facts.length ? (
-                  <div className="enter enter-d1 mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[14px] font-medium text-text/80">
+                  <div className="enter enter-d1 tabular mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[14px] font-medium text-text/80">
                     {facts.map((fact) => (
                       <span key={fact}>{fact}</span>
                     ))}
@@ -337,13 +338,13 @@ export function PersonPage({
                   <div className="enter enter-d2 mt-5 max-w-[62ch]">
                     {/* Folded it is one run of text: the clamp counts the lines of a single block. */}
                     {expanded ? (
-                      <div className="space-y-3 text-[15px] leading-[1.6] text-text/74">
+                      <div className="space-y-3 text-[15px] font-normal leading-[1.6] tracking-normal text-white/75">
                         {bio.split("\n").map((paragraph, i) => (
                           <p key={i}>{paragraph}</p>
                         ))}
                       </div>
                     ) : (
-                      <p className="line-clamp-3 text-[15px] leading-[1.6] text-text/74">{bio.replace(/\n/g, " ")}</p>
+                      <p className="line-clamp-3 text-[15px] font-normal leading-[1.6] tracking-normal text-white/75">{bio.replace(/\n/g, " ")}</p>
                     )}
                     <div className="mt-1 flex items-center gap-4">
                       {bio.length > 220 ? (
@@ -351,7 +352,7 @@ export function PersonPage({
                           type="button"
                           aria-expanded={expanded}
                           onClick={() => setExpanded((v) => !v)}
-                          className="text-[13px] font-semibold text-text hover:underline"
+                          className="inline-flex min-h-10 items-center text-[13px] font-semibold text-text hover:underline"
                         >
                           {expanded ? t("less") : t("more")}
                         </button>
@@ -360,10 +361,10 @@ export function PersonPage({
                         <button
                           type="button"
                           onClick={() => void api.openExternal(profile.wikiUrl!)}
-                          className="inline-flex items-center gap-1 text-[13px] text-dim transition-colors duration-150 hover:text-text"
+                          className="inline-flex min-h-10 items-center gap-1 text-[13px] text-dim transition-colors duration-150 hover:text-text"
                         >
                           {t("personReadMore")}
-                          <ArrowUpRight size={13} />
+                          <ArrowUpRight size={14} strokeWidth={1.75} />
                         </button>
                       ) : null}
                     </div>
@@ -409,8 +410,8 @@ export function PersonPage({
         >
           {library.length ? (
             <section>
-              <h2 className="mb-4 text-[18px] font-semibold">{t("personOnServer")}</h2>
-              <ScrollRow gap="gap-rail" className="snap-x pb-2">
+              <h2 className="mb-4 text-[20px] font-semibold tracking-[-0.02em] text-white/95">{t("personOnServer")}</h2>
+              <ScrollRow gap="gap-rail" headroom="lg" className="snap-x pb-2" arrowClass="top-[calc(50%-24px)]">
                 {library.map((movie, i) => (
                   <PosterCard key={movie.id} movie={movie} onOpen={onOpen} onPlay={onPlay} delay={i * 20} />
                 ))}
@@ -421,7 +422,7 @@ export function PersonPage({
           {error ? (
             <EmptyState
               large
-              icon={notFound ? <UserRound size={26} /> : <RotateCcw size={24} />}
+              icon={notFound ? <UserRound size={24} strokeWidth={1.75} /> : <RotateCcw size={24} strokeWidth={1.75} />}
               title={notFound ? t("personNotFound") : t("personLoadError")}
               hint={notFound ? t("personNotFoundHint") : error}
               action={
@@ -434,8 +435,8 @@ export function PersonPage({
 
           {known.length ? (
             <section>
-              <h2 className="mb-4 text-[18px] font-semibold">{knownTitle}</h2>
-              <ScrollRow gap="gap-rail" className="snap-x pb-2">
+              <h2 className="mb-4 text-[20px] font-semibold tracking-[-0.02em] text-white/95">{knownTitle}</h2>
+              <ScrollRow gap="gap-rail" className="snap-x pb-2" arrowClass="top-[calc(50%-20px)]">
                 {known.map((credit, i) => (
                   <KnownForCard key={credit.imdb} credit={credit} delay={i * 50} onOpen={onOpen} />
                 ))}
@@ -456,8 +457,8 @@ export function PersonPage({
             <section>
               <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
                 <div>
-                  <h2 className="text-[18px] font-semibold">{t("personFilmography")}</h2>
-                  <p className="mt-0.5 text-[13px] text-dim tabular">
+                  <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-white/95">{t("personFilmography")}</h2>
+                  <p className="mt-0.5 text-[13px] font-normal tracking-normal text-white/55 tabular">
                     {shown.length === 1 ? t("personCountOne") : t("personCount", { n: shown.length })}
                   </p>
                 </div>
@@ -471,23 +472,15 @@ export function PersonPage({
                       ))
                     : null}
                   {filters.length > 1 ? <span className="mx-1 h-5 w-px bg-white/12" aria-hidden /> : null}
-                  <div role="radiogroup" aria-label={t("sortBy")} className="flex rounded-pill bg-surface p-1">
-                    {(["recent", "fame"] as const).map((id) => (
-                      <button
-                        key={id}
-                        type="button"
-                        role="radio"
-                        aria-checked={sort === id}
-                        onClick={() => setSort(id)}
-                        className={cn(
-                          "h-7 rounded-pill px-3.5 text-[13px] font-medium transition-colors duration-150",
-                          sort === id ? "bg-white/14 text-text" : "text-muted hover:text-text",
-                        )}
-                      >
-                        {id === "recent" ? t("personSortRecent") : t("personSortFame")}
-                      </button>
-                    ))}
-                  </div>
+                  <SegmentedControl<"recent" | "fame">
+                    label={t("sortBy")}
+                    value={sort}
+                    onChange={setSort}
+                    options={[
+                      { value: "recent", label: t("personSortRecent") },
+                      { value: "fame", label: t("personSortFame") },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -526,7 +519,7 @@ export function PersonPage({
 
           {profile ? (
             <p className="flex items-center gap-2 text-[12px] text-dim">
-              <Film size={13} className="shrink-0" />
+              <Film size={14} strokeWidth={1.75} className="shrink-0" />
               {t("personSource")}
             </p>
           ) : null}
@@ -546,7 +539,7 @@ function KnownForCard({ credit, delay, onOpen }: { credit: PersonCredit; delay: 
       type="button"
       onClick={() => onOpen(movie)}
       data-item-id={movie.id}
-      className="group/kf enter w-[clamp(260px,25vw,360px)] shrink-0 snap-start text-left"
+      className="btn-press group/kf enter w-[clamp(260px,25vw,360px)] shrink-0 snap-start text-left"
       style={{ animationDelay: `${delay}ms` }}
       aria-label={credit.year ? `${credit.title} (${credit.year})` : credit.title}
     >

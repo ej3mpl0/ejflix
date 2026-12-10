@@ -7,6 +7,7 @@ import { useI18n } from "../lib/locale-context";
 import { useUserData } from "../lib/userdata-context";
 import { useCustomLists } from "../lib/lists-context";
 import { Dialog } from "./Dialog";
+import { Pill } from "./Pill";
 
 /** One toggle row of the dialog: a list and whether the title is in it. */
 function ListToggle({
@@ -31,15 +32,15 @@ function ListToggle({
       aria-checked={on}
       disabled={busy}
       onClick={onToggle}
-      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left transition-colors duration-150 hover:bg-white/6 disabled:opacity-60"
+      className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left transition-colors duration-150 hover:bg-white/6 disabled:opacity-60"
     >
       <span
         className={cn(
           "grid h-6 w-6 shrink-0 place-items-center rounded-md border transition-colors duration-150",
-          on ? "border-accent bg-accent text-on-accent" : "border-white/25 text-transparent",
+          on ? "border-accent bg-accent text-on-accent" : "border-white/25",
         )}
       >
-        <Check size={15} strokeWidth={3} />
+        <Check size={16} strokeWidth={2.25} className={cn("icon-swap", on ? "icon-swap-on" : "icon-swap-off")} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2 truncate text-[14px] font-medium text-text">
@@ -92,7 +93,7 @@ export function ListPickerDialog({ movie, onClose }: { movie: Movie; onClose: ()
       onEscape={onClose}
       onBackdrop={onClose}
       z="z-[80]"
-      className="flex max-h-[80vh] w-[min(440px,94vw)] flex-col overflow-hidden rounded-card bg-surface shadow-[0_24px_80px_rgb(0_0_0_/_0.55)]"
+      className="flex max-h-[80vh] w-[min(440px,94vw)] flex-col overflow-hidden rounded-card bg-surface shadow-[0_24px_80px_rgb(0_0_0_/_0.55),0_0_0_1px_rgb(255_255_255_/_0.06)]"
     >
       <div className="flex items-start gap-3 px-6 pt-6 pb-3">
         <div className="min-w-0 flex-1">
@@ -105,15 +106,15 @@ export function ListPickerDialog({ movie, onClose }: { movie: Movie; onClose: ()
           type="button"
           onClick={onClose}
           aria-label={t("close")}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white/70 hover:bg-white/10"
+          className="btn-press grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white"
         >
-          <X size={18} />
+          <X size={20} strokeWidth={1.75} />
         </button>
       </div>
-      <div role="menu" aria-labelledby="list-picker-title" className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+      <div role="menu" aria-labelledby="list-picker-title" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         <ListToggle
           label={t("myList")}
-          icon={<Heart size={14} className="text-accent" />}
+          icon={<Heart size={16} strokeWidth={1.75} className="text-accent" />}
           on={favorite}
           busy={pending(movie.id)}
           onToggle={() => void setFavorite(movie, !favorite)}
@@ -145,14 +146,9 @@ export function ListPickerDialog({ movie, onClose }: { movie: Movie; onClose: ()
           aria-label={t("newList")}
           className={cn(fieldClass, "min-w-0 flex-1")}
         />
-        <button
-          type="submit"
-          disabled={busy === "new" || !name.trim()}
-          className="btn-press inline-flex h-11 shrink-0 items-center gap-2 rounded-btn bg-accent px-4 text-[14px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60"
-        >
-          <Plus size={16} />
+        <Pill type="submit" variant="primary" disabled={busy === "new" || !name.trim()} icon={<Plus size={16} strokeWidth={2} />}>
           {t("createList")}
-        </button>
+        </Pill>
       </form>
     </Dialog>
   );

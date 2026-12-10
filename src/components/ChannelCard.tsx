@@ -63,45 +63,45 @@ export const ChannelCard = memo(function ChannelCard({
             </span>
           )}
           {channel.number != null ? (
-            <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white/85 tabular">
+            <span className="absolute top-2 left-2 rounded-[4px] bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white/85 tabular">
               {channel.number}
             </span>
           ) : null}
           {channel.kind === "movie" ? (
-            <span className="absolute bottom-2 left-2 rounded-[4px] bg-white/10 px-1.5 py-0.5 text-[11.5px] font-bold text-white/70">
+            <span className="absolute bottom-2 left-2 rounded-[4px] bg-white/10 px-1.5 py-0.5 text-[11px] font-bold text-white/70">
               VOD
             </span>
           ) : (channel.catchupDays ?? 0) > 0 ? (
             <span
-              className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-[4px] bg-white/10 px-1.5 py-0.5 text-[11.5px] font-bold text-white/70"
+              className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-[4px] bg-white/10 px-1.5 py-0.5 text-[11px] font-bold text-white/70"
               title={t("catchupDays", { n: channel.catchupDays ?? 0 })}
             >
-              <History size={10} aria-hidden />
+              <History size={12} strokeWidth={1.75} aria-hidden />
               {t("catchup")}
             </span>
           ) : null}
           <span className="btn-play absolute top-1/2 left-1/2 grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-black opacity-0 shadow-[0_6px_20px_rgb(0_0_0_/_0.45)] transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
-            <Play size={18} fill="currentColor" className="translate-x-px" />
+            <Play size={20} fill="currentColor" />
           </span>
           {now ? (
 <ProgressTrack percent={progress} size="sm" />
           ) : null}
         </div>
-        <div className="h-[72px] px-3 py-2.5">
-          <span className={cn(line, "text-[13px] leading-[18px] font-medium text-text group-hover:text-white")} title={channel.name}>
+        <div className="h-[76px] px-3 py-2.5">
+          <span className={cn(line, "text-[14px] leading-[19px] font-medium tracking-[-0.01em] text-white/92 group-hover:text-white")} title={channel.name}>
             {channel.name}
           </span>
           {now ? (
-            <span className={cn(line, "text-[11px] leading-[16px] text-dim")} title={now.title}>
+            <span className={cn(line, "text-[12px] leading-[17px] font-normal tracking-normal text-white/55")} title={now.title}>
               <span className="tabular">{formatRange(now, locale)}</span>
               <span>, </span>
-              <span className="text-muted">{now.title}</span>
+              <span>{now.title}</span>
             </span>
           ) : (
-            <span className={cn(line, "text-[11px] leading-[16px] text-dim")}>{channel.group || t("noGroup")}</span>
+            <span className={cn(line, "text-[12px] leading-[17px] font-normal tracking-normal text-white/55")}>{channel.group || t("noGroup")}</span>
           )}
           {next ? (
-            <span className={cn(line, "text-[11px] leading-[16px] text-dim")} title={next.title}>
+            <span className={cn(line, "text-[12px] leading-[17px] font-normal tracking-normal text-white/55")} title={next.title}>
               {t("upNext")} <span className="tabular">{formatTime(next.start, locale)}</span> {next.title}
             </span>
           ) : null}
@@ -115,11 +115,14 @@ export const ChannelCard = memo(function ChannelCard({
         title={channel.favorite ? t("removeFavorite") : t("addFavorite")}
         className={cn(
           // Not `icon-hit`: that class sets position: relative and would pull the star out of the card.
-          "absolute top-2 right-2 z-10 grid h-8 w-8 place-items-center rounded-full bg-black/70 text-white/85 transition-opacity duration-150 hover:bg-black/85 hover:text-white",
+          "btn-press absolute top-2 right-2 z-10 grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white/85 hover:bg-black/85 hover:text-white",
           channel.favorite ? "text-star opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
         )}
       >
-        <Star size={15} fill={channel.favorite ? "currentColor" : "none"} />
+        <span className="relative grid h-4 w-4 place-items-center">
+          <Star size={16} strokeWidth={1.75} fill="currentColor" className={`icon-swap absolute text-star ${channel.favorite ? "icon-swap-on" : "icon-swap-off"}`} />
+          <Star size={16} strokeWidth={1.75} className={`icon-swap absolute ${channel.favorite ? "icon-swap-off" : "icon-swap-on"}`} />
+        </span>
       </button>
       {onToggleMultiview && channel.kind === "live" ? (
         <button
@@ -129,11 +132,14 @@ export const ChannelCard = memo(function ChannelCard({
           aria-pressed={inMultiview}
           title={inMultiview ? t("multiviewRemove") : t("multiviewAdd")}
           className={cn(
-            "absolute top-2 right-11 z-10 grid h-8 w-8 place-items-center rounded-full bg-black/70 text-white/85 transition-opacity duration-150 hover:bg-black/85 hover:text-white",
+            "btn-press absolute top-2 right-[52px] z-10 grid h-10 w-10 place-items-center rounded-full bg-black/70 text-white/85 hover:bg-black/85 hover:text-white",
             inMultiview ? "text-accent opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
           )}
         >
-          {inMultiview ? <Grid2x2Check size={15} /> : <Grid2x2Plus size={15} />}
+          <span className="relative grid h-4 w-4 place-items-center">
+            <Grid2x2Check size={16} strokeWidth={1.75} className={`icon-swap absolute ${inMultiview ? "icon-swap-on" : "icon-swap-off"}`} />
+            <Grid2x2Plus size={16} strokeWidth={1.75} className={`icon-swap absolute ${inMultiview ? "icon-swap-off" : "icon-swap-on"}`} />
+          </span>
         </button>
       ) : null}
     </div>

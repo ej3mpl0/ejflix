@@ -24,7 +24,7 @@ export function Welcome({
       step={1}
       visual={<PosterWall />}
       footer={
-        <Pill variant="primary" size="lg" icon={<ArrowRight size={17} />} onClick={choice === "server" ? onServer : onOnline}>
+        <Pill variant="primary" size="lg" icon={<ArrowRight size={20} strokeWidth={1.75} />} onClick={choice === "server" ? onServer : onOnline}>
           {t("continue")}
         </Pill>
       }

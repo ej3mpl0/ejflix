@@ -36,10 +36,10 @@ export function LockScreen({
           aria-label={t("unlock")}
           className="btn-press group flex flex-col items-center gap-3 text-white"
         >
-          <span className="grid h-[78px] w-[78px] place-items-center rounded-full border border-white/20 bg-black/60 backdrop-blur-md transition-colors duration-150 group-hover:bg-black/75">
-            <LockOpen size={30} strokeWidth={1.75} />
+          <span className="grid h-20 w-20 place-items-center rounded-full bg-black/60 shadow-[0_12px_32px_rgb(0_0_0_/_0.5),0_0_0_1px_oklch(1_0_0_/_0.18)] backdrop-blur-md transition-colors duration-150 group-hover:bg-black/75">
+            <LockOpen size={32} strokeWidth={2} />
           </span>
-          <span className="rounded-full bg-black/60 px-3 py-1 text-[13px] font-medium backdrop-blur-md">
+          <span className="rounded-full bg-black/60 px-3 py-1 text-[13px] font-medium shadow-[0_4px_16px_rgb(0_0_0_/_0.4),0_0_0_1px_oklch(1_0_0_/_0.1)] backdrop-blur-md">
             {t("tapToUnlock")}
           </span>
         </button>

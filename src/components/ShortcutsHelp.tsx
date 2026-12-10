@@ -131,9 +131,9 @@ export function ShortcutsHelp({
             type="button"
             onClick={onClose}
             aria-label={t("close")}
-            className="icon-hit grid h-8 w-8 place-items-center rounded-full text-white/70 hover:bg-white/10"
+            className="btn-press relative grid h-8 w-8 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white after:absolute after:-inset-1"
           >
-            <X size={16} />
+            <X size={16} strokeWidth={1.75} />
           </button>
         </div>
         <dl className="grid grid-cols-[auto_1fr] items-center gap-x-5 gap-y-2.5 text-[13px]">
@@ -143,7 +143,7 @@ export function ShortcutsHelp({
                 {keys.map((key) => (
                   <kbd
                     key={key}
-                    className="inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-white/15 bg-white/8 px-1.5 font-sans text-[11px] font-semibold text-text"
+                    className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-white/8 px-1.5 font-sans text-[11px] font-semibold text-text shadow-[inset_0_1px_0_oklch(1_0_0_/_0.08),0_0_0_1px_oklch(1_0_0_/_0.14)]"
                   >
                     {key === "Space" ? t("keySpace") : key}
                   </kbd>

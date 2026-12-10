@@ -35,7 +35,7 @@ export function MiniPlayerControls({
   const { t } = useI18n();
   const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
   const progress = state.duration > 0 ? Math.min(100, (state.time / state.duration) * 100) : 0;
-  const icon = "grid h-8 w-8 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm hover:bg-black/65";
+  const icon = "btn-press relative grid h-8 w-8 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm hover:bg-black/65 after:absolute after:-inset-1";
 
   return (
     <div
@@ -68,12 +68,12 @@ export function MiniPlayerControls({
         <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/70 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/70 to-transparent" />
         <p className="absolute top-2.5 right-24 left-3 truncate text-[12px] font-medium text-white/90">{heading}</p>
-        <div className="pointer-events-auto absolute top-2 right-2 flex gap-1.5">
+        <div className="pointer-events-auto absolute top-2 right-2 flex gap-2">
           <button type="button" className={icon} onClick={onRestore} aria-label={t("miniPlayerExit")} title={`${t("miniPlayerExit")} (P)`}>
-            <Maximize2 size={14} />
+            <Maximize2 size={16} strokeWidth={1.75} />
           </button>
           <button type="button" className={icon} onClick={onClose} aria-label={t("close")} title={t("close")}>
-            <X size={15} />
+            <X size={16} strokeWidth={1.75} />
           </button>
         </div>
         <button
@@ -82,7 +82,18 @@ export function MiniPlayerControls({
           onClick={onTogglePause}
           aria-label={state.paused ? t("play") : t("pause")}
         >
-          {state.paused ? <Play size={22} fill="currentColor" className="translate-x-px" /> : <Pause size={22} fill="currentColor" />}
+          <span className="relative grid h-6 w-6 place-items-center">
+            <Play
+              size={20}
+              fill="currentColor"
+              className={`icon-swap absolute ml-0.5 ${state.paused ? "icon-swap-on" : "icon-swap-off"}`}
+            />
+            <Pause
+              size={20}
+              fill="currentColor"
+              className={`icon-swap absolute ${state.paused ? "icon-swap-off" : "icon-swap-on"}`}
+            />
+          </span>
         </button>
       </div>
       {!live ? (

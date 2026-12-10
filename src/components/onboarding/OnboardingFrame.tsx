@@ -66,7 +66,7 @@ export function OnboardingFrame({
       <div className="relative hidden min-w-0 flex-1 overflow-hidden lg:block" data-tauri-drag-region>
         {visual}
       </div>
-      <div className="absolute top-3 right-3 z-20 flex items-center gap-2">
+      <div className="absolute top-3 right-3 z-20 flex h-10 items-center gap-2">
         <LanguageSelect />
         <WindowControls />
       </div>
@@ -103,18 +103,23 @@ export function ChoiceRow({
       aria-checked={active}
       onClick={onClick}
       className={cn(
-        "btn-press mb-2.5 flex w-full items-start gap-4 rounded-[16px] px-5 py-[18px] text-left transition-[background-color,box-shadow] duration-150",
-        active ? "bg-panel shadow-[inset_0_0_0_2px_var(--color-text)]" : "bg-surface hover:bg-panel",
+        "btn-press mb-2.5 flex w-full items-start gap-4 rounded-[16px] px-5 py-[18px] text-left",
+        active ? "bg-panel shadow-[inset_0_0_0_2px_var(--color-text)]" : "card-depth bg-surface hover:bg-panel",
       )}
     >
       <span
         aria-hidden
         className={cn(
-          "relative mt-0.5 grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full border-2",
+          "relative mt-0.5 grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full border-2 transition-colors duration-150",
           active ? "border-text bg-text" : "border-dim",
         )}
       >
-        {active ? <span className="h-2 w-2 rounded-full bg-live" /> : null}
+        <span
+          className={cn(
+            "h-2 w-2 rounded-full bg-live transition-[transform,opacity] duration-150 ease-std",
+            active ? "scale-100 opacity-100" : "scale-0 opacity-0",
+          )}
+        />
       </span>
       <span className="min-w-0">
         <span className="mb-1 block font-display text-[18px] font-semibold">{title}</span>

@@ -86,7 +86,7 @@ export function AccountStep({
           </>
         ) : (
           <>
-            <Pill variant="tonal" size="sm" className="mb-6" icon={<ArrowLeft size={15} />} onClick={() => setView("intro")}>
+            <Pill variant="tonal" size="sm" className="mb-6" icon={<ArrowLeft size={16} strokeWidth={1.75} />} onClick={() => setView("intro")}>
               {t("back")}
             </Pill>
             <StepHeading title={view === "signup" ? t("accountCreate") : t("accountSignIn")} text={t("accountEjflix")} />

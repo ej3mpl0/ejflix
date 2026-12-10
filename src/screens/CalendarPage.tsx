@@ -42,14 +42,14 @@ function EntryCard({
   const image = episode.thumbUrl ?? episode.backdropUrl ?? episode.posterUrl;
 
   return (
-    <div className="group/ep relative overflow-hidden rounded-xl bg-base" data-item-id={episode.id}>
+    <div className="card-depth group/ep relative overflow-hidden rounded-poster bg-base" data-item-id={episode.id}>
       <button
         type="button"
         onClick={() => onOpen(episode)}
-        className="block w-full text-left"
+        className="btn-press block w-full text-left"
         aria-label={`${episode.seriesName ?? ""} ${code} ${episode.name}`.trim()}
       >
-        <span className="relative block aspect-video w-full overflow-hidden bg-panel">
+        <span className="img-outline relative block aspect-video w-full overflow-hidden bg-panel">
           {image ? <img src={image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : null}
           {fresh ? (
             <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-on-accent shadow-[0_2px_8px_rgb(0_0_0_/_0.5)]">
@@ -58,15 +58,15 @@ function EntryCard({
           ) : null}
           {episode.external ? (
             <span className="pointer-events-none absolute right-1.5 bottom-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white/80 backdrop-blur-sm" title={t("online")}>
-              <Globe size={13} />
+              <Globe size={14} strokeWidth={1.75} />
             </span>
           ) : (
             <WatchedBadge movie={episode} className="absolute top-1.5 right-1.5" />
           )}
         </span>
         <span className="block px-2.5 pt-2 pb-2.5">
-          <span className="block truncate text-[13.5px] font-semibold text-text">{episode.seriesName ?? episode.name}</span>
-          <span className="block truncate text-[12px] text-muted">{code || episode.name}</span>
+          <span className="block truncate text-[14px] font-medium tracking-[-0.01em] text-white/92">{episode.seriesName ?? episode.name}</span>
+          <span className="tabular block truncate text-[12px] font-normal tracking-normal text-white/55">{code || episode.name}</span>
         </span>
       </button>
       {aired ? (
@@ -74,9 +74,9 @@ function EntryCard({
           type="button"
           onClick={() => onPlay(episode)}
           aria-label={`${t("play")} ${code} ${episode.name}`}
-          className="btn-play btn-press absolute top-[calc(28%)] left-1/2 grid h-10 w-10 -translate-x-1/2 place-items-center rounded-full bg-accent text-on-accent opacity-0 transition-opacity duration-150 group-hover/ep:opacity-100 focus-visible:opacity-100"
+          className="btn-play btn-press absolute top-[calc(28%)] left-1/2 grid h-10 w-10 -translate-x-1/2 place-items-center rounded-full bg-accent text-on-accent opacity-0 group-hover/ep:opacity-100 focus-visible:opacity-100"
         >
-          <Play size={17} fill="currentColor" className="translate-x-px" />
+          <Play size={16} fill="currentColor" />
         </button>
       ) : null}
     </div>
@@ -158,7 +158,7 @@ export function CalendarPage({
           aria-label={t("weekPrevious")}
           className="btn-press grid h-10 w-10 place-items-center rounded-full bg-surface hover:bg-panel disabled:opacity-40"
         >
-          <ChevronLeft size={19} />
+          <ChevronLeft size={20} strokeWidth={1.75} />
         </button>
         <button
           type="button"
@@ -167,16 +167,16 @@ export function CalendarPage({
           aria-label={t("weekFollowing")}
           className="btn-press grid h-10 w-10 place-items-center rounded-full bg-surface hover:bg-panel disabled:opacity-40"
         >
-          <ChevronRight size={19} />
+          <ChevronRight size={20} strokeWidth={1.75} />
         </button>
-        <span className="text-[14px] text-muted">{range}</span>
+        <span className="tabular text-[14px] text-muted">{range}</span>
         <span className="ml-auto flex items-center gap-2">
           {offset !== 0 ? (
             <Pill variant="tonal" size="sm" onClick={() => setOffset(0)}>
               {t("today")}
             </Pill>
           ) : null}
-          <Pill variant="ghost" size="sm" icon={<RotateCcw size={15} />} onClick={reload} disabled={loading}>
+          <Pill variant="ghost" size="sm" icon={<RotateCcw size={16} strokeWidth={1.75} />} onClick={reload} disabled={loading}>
             {t("refresh")}
           </Pill>
         </span>
@@ -192,7 +192,7 @@ export function CalendarPage({
               key={day}
               aria-label={formatters.dayLong.format(day)}
               className={cn(
-                "flex min-h-[420px] flex-col gap-2.5 rounded-card p-2.5 pt-3.5",
+                "card-depth flex min-h-[420px] flex-col gap-2.5 rounded-2xl p-2 pt-3.5",
                 isToday ? "bg-panel" : "bg-surface",
                 past && "opacity-60",
               )}
@@ -210,7 +210,7 @@ export function CalendarPage({
                 </span>
               </h2>
               {loading ? (
-                <Shimmer className="aspect-video rounded-xl" />
+                <Shimmer className="aspect-video rounded-poster" />
               ) : items.length ? (
                 items.map((entry) => (
                   <EntryCard
@@ -229,7 +229,7 @@ export function CalendarPage({
           );
         })}
       </div>
-      {empty ? <p className="mt-6 text-center text-[13.5px] text-muted">{t("calendarEmptyHint")}</p> : null}
+      {empty ? <p className="mt-6 text-center text-[13px] text-muted">{t("calendarEmptyHint")}</p> : null}
     </div>
   );
 }

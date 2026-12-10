@@ -4,6 +4,7 @@ import { Logo } from "../components/Logo";
 import { WindowControls } from "../components/WindowControls";
 import { LanguageSelect } from "../components/LanguageSelect";
 import { Avatar } from "../components/Avatar";
+import { IconPill, Pill } from "../components/Pill";
 import { ProfileForm } from "../components/ProfileForm";
 import { PinInput } from "../components/PinInput";
 import { api } from "../lib/api";
@@ -14,12 +15,6 @@ import type { LocalProfile, PublicUser, SavedServer, Session } from "../lib/type
 import { fieldLgClass } from "../lib/ui";
 
 const MAX_LOCAL = 8;
-
-function avatarHue(name: string) {
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) % 360;
-  return hash;
-}
 
 /**
  * Who is watching: local (online) profiles first, then the users of the saved Jellyfin
@@ -168,7 +163,7 @@ export function Profiles({
       <div data-tauri-drag-region>
         <Logo />
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex h-full items-center gap-2">
         <LanguageSelect />
         <WindowControls />
       </div>
@@ -188,14 +183,14 @@ export function Profiles({
           </h1>
           <PinInput error={pinError} disabled={signing} onSubmit={(pin) => void enterLocal(locked, pin)} />
           <p className="mt-4 h-5 text-[13px] text-danger">{pinError ? t("wrongPin") : ""}</p>
-          <button
-            type="button"
+          <Pill
+            variant="ghost"
+            className="mt-6 text-dim hover:text-muted"
+            icon={<ArrowLeft size={16} strokeWidth={1.75} />}
             onClick={() => setLocked(null)}
-            className="mt-6 inline-flex min-h-10 items-center gap-2 px-3 text-sm text-dim hover:text-muted"
           >
-            <ArrowLeft size={15} />
             {t("back")}
-          </button>
+          </Pill>
         </div>
       </div>
     );
@@ -260,7 +255,7 @@ export function Profiles({
                   onClick={() => void enterLocal(profile)}
                   disabled={signing}
                 >
-                  <span className="relative transition-transform duration-200 group-hover:scale-105">
+                  <span className="relative transition-transform duration-200 group-hover:scale-105 group-active:scale-[0.96]">
                     <span
                       className={cn(
                         "block rounded-full ring-offset-4 ring-offset-base transition-[box-shadow,filter] duration-200",
@@ -273,15 +268,15 @@ export function Profiles({
                     </span>
                     {editing ? (
                       <span className="absolute inset-0 grid place-items-center rounded-full bg-black/55 text-white">
-                        <Pencil size={26} />
+                        <Pencil size={24} strokeWidth={1.75} />
                       </span>
                     ) : profile.hasPin ? (
                       <span className="absolute right-0 bottom-0 grid h-8 w-8 place-items-center rounded-full bg-panel text-white shadow-[0_0_0_4px_var(--color-base)]">
-                        <Lock size={13} />
+                        <Lock size={14} strokeWidth={1.75} />
                       </span>
                     ) : null}
                   </span>
-                  <span className="text-[17px] font-semibold text-muted group-hover:text-white group-focus-visible:text-white">
+                  <span className="text-[17px] font-semibold text-muted transition-colors duration-150 group-hover:text-white group-focus-visible:text-white">
                     {profile.name}
                   </span>
                   {/* The dot of the j marks whose turn it is. */}
@@ -296,10 +291,10 @@ export function Profiles({
                   onClick={() => setEditor("new")}
                   disabled={signing}
                 >
-                  <span className="grid h-[120px] w-[120px] place-items-center rounded-full border-2 border-dashed border-white/20 text-muted transition-colors group-hover:border-white/50 group-hover:text-white">
-                    <Plus size={36} />
+                  <span className="grid h-[120px] w-[120px] place-items-center rounded-full border-2 border-dashed border-white/20 text-muted transition-[border-color,color,transform] duration-150 group-hover:border-white/50 group-hover:text-white group-active:scale-[0.96]">
+                    <Plus size={32} strokeWidth={1.75} />
                   </span>
-                  <span className="text-[15px] text-muted group-hover:text-white">{t("newProfile")}</span>
+                  <span className="text-[15px] text-muted transition-colors duration-150 group-hover:text-white">{t("newProfile")}</span>
                 </button>
               ) : null}
             </div>
@@ -308,12 +303,11 @@ export function Profiles({
             {server ? (
               <>
                 <p className="mt-14 mb-6 flex items-center gap-2 text-[14px] font-semibold text-muted">
-                  <Server size={13} />
+                  <Server size={16} strokeWidth={1.75} />
                   {t("jellyfinUsers", { server: server.serverName })}
                 </p>
                 <div className="flex flex-wrap justify-center gap-8">
                   {users.map((user, index) => {
-                    const hue = avatarHue(user.name);
                     const active = selected?.id === user.id;
                     return (
                       <button
@@ -324,33 +318,24 @@ export function Profiles({
                         onClick={() => pick(user)}
                         disabled={signing}
                       >
-                        <span
-                          className="relative grid h-[120px] w-[120px] place-items-center overflow-hidden rounded-full border-2 transition-transform duration-200 group-hover:scale-105"
-                          style={{
-                            borderColor: active ? "#ffffff" : "rgba(255,255,255,0.12)",
-                            background: `hsl(${hue} 28% 22%)`,
-                          }}
-                        >
-                          {user.avatarUrl ? (
-                            <img
-                              src={user.avatarUrl}
-                              alt=""
-                              className="absolute inset-0 z-10 h-full w-full object-cover"
-                              onError={(e) => {
-                                e.currentTarget.style.display = "none";
-                              }}
-                            />
-                          ) : null}
-                          <span className="relative z-0 text-[40px] font-semibold text-white/90">
-                            {(user.name[0] || "?").toUpperCase()}
+                        <span className="relative transition-transform duration-200 group-hover:scale-105 group-active:scale-[0.96]">
+                          <span
+                            className={cn(
+                              "block rounded-full ring-offset-4 ring-offset-base transition-[box-shadow,filter] duration-200",
+                              active
+                                ? "ring-[3px] ring-text brightness-100"
+                                : "brightness-[0.82] group-hover:ring-[3px] group-hover:ring-text group-hover:brightness-100 group-focus-visible:ring-[3px] group-focus-visible:ring-text group-focus-visible:brightness-100",
+                            )}
+                          >
+                            <Avatar src={user.avatarUrl} name={user.name} size={116} />
                           </span>
                           {user.hasPassword ? (
-                            <span className="absolute right-2 bottom-2 grid h-7 w-7 place-items-center rounded-full bg-black/70 text-white">
-                              <Lock size={12} />
+                            <span className="absolute right-0 bottom-0 z-20 grid h-8 w-8 place-items-center rounded-full bg-panel text-white shadow-[0_0_0_4px_var(--color-base)]">
+                              <Lock size={14} strokeWidth={1.75} />
                             </span>
                           ) : null}
                         </span>
-                        <span className="text-[15px] text-muted group-hover:text-white">{user.name}</span>
+                        <span className="text-[15px] text-muted transition-colors duration-150 group-hover:text-white">{user.name}</span>
                       </button>
                     );
                   })}
@@ -366,10 +351,10 @@ export function Profiles({
                     }}
                     disabled={signing}
                   >
-                    <span className="grid h-[120px] w-[120px] place-items-center rounded-full border-2 border-dashed border-white/20 text-muted transition-colors group-hover:border-white/50 group-hover:text-white">
-                      <UserRoundPlus size={36} />
+                    <span className="grid h-[120px] w-[120px] place-items-center rounded-full border-2 border-dashed border-white/20 text-muted transition-[border-color,color,transform] duration-150 group-hover:border-white/50 group-hover:text-white group-active:scale-[0.96]">
+                      <UserRoundPlus size={32} strokeWidth={1.75} />
                     </span>
-                    <span className="text-[15px] text-muted group-hover:text-white">{t("otherUser")}</span>
+                    <span className="text-[15px] text-muted transition-colors duration-150 group-hover:text-white">{t("otherUser")}</span>
                   </button>
                 </div>
               </>
@@ -413,26 +398,25 @@ export function Profiles({
             />
             {error ? <p className="mb-3 text-sm text-danger">{error}</p> : <div className="mb-3 h-5" />}
             <div className="flex gap-2">
-              <button
+              <Pill
                 type="submit"
+                variant="primary"
+                size="lg"
+                className="flex-1"
                 disabled={signing || !(selected?.name || username.trim())}
-                className="btn-press flex h-12 flex-1 items-center justify-center gap-2 rounded-btn bg-accent text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60"
+                icon={signing ? <LoaderCircle size={16} strokeWidth={1.75} className="animate-spin" /> : undefined}
               >
-                {signing ? <LoaderCircle size={16} className="animate-spin" /> : null}
                 {t("signIn")}
-              </button>
-              <button
-                type="button"
-                aria-label={t("cancel")}
+              </Pill>
+              <IconPill
+                label={t("cancel")}
+                icon={<X size={20} strokeWidth={1.75} />}
                 onClick={() => {
                   setSelected(null);
                   setManual(false);
                   setError("");
                 }}
-                className="icon-hit grid h-12 w-12 place-items-center rounded-btn bg-white/8 text-muted hover:text-text"
-              >
-                <X size={18} />
-              </button>
+              />
             </div>
           </form>
         ) : error && !loading ? (
@@ -442,35 +426,22 @@ export function Profiles({
         {!loading ? (
           <div className="mt-12 flex flex-wrap items-center justify-center gap-2">
             {locals.length ? (
-              <button
-                type="button"
-                className={cn(
-                  "inline-flex min-h-10 items-center gap-2 rounded-pill px-4 text-sm transition-colors",
-                  editing ? "bg-white/12 text-text" : "text-dim hover:text-muted",
-                )}
+              <Pill
+                variant={editing ? "tonal" : "ghost"}
+                icon={<Pencil size={16} strokeWidth={1.75} />}
                 onClick={() => setEditing((v) => !v)}
               >
-                <Pencil size={14} />
                 {editing ? t("done") : t("editProfiles")}
-              </button>
+              </Pill>
             ) : null}
             {server ? (
-              <button
-                type="button"
-                className="inline-flex min-h-10 items-center px-4 text-sm text-dim hover:text-muted"
-                onClick={onChangeServer}
-              >
+              <Pill variant="ghost" onClick={onChangeServer}>
                 {t("changeServer")}
-              </button>
+              </Pill>
             ) : (
-              <button
-                type="button"
-                className="inline-flex min-h-10 items-center gap-2 px-4 text-sm text-dim hover:text-muted"
-                onClick={onConnectServer}
-              >
-                <Server size={14} />
+              <Pill variant="ghost" icon={<Server size={16} strokeWidth={1.75} />} onClick={onConnectServer}>
                 {t("connectServer")}
-              </button>
+              </Pill>
             )}
           </div>
         ) : null}

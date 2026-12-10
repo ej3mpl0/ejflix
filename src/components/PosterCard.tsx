@@ -31,7 +31,7 @@ export const PosterCard = memo(function PosterCard({
   movie,
   onOpen,
   onPlay,
-  delay = 0,
+  delay: _delay = 0,
   layout = "row",
   menu = EMPTY_MENU,
   tag,
@@ -100,7 +100,6 @@ export const PosterCard = memo(function PosterCard({
         "group relative z-0 shrink-0 snap-start hover:z-10 focus-within:z-10",
         layout === "row" ? "w-[var(--poster-w)]" : "w-full",
       )}
-      style={delay > 0 ? { animationDelay: `${delay}ms` } : undefined}
       data-item-id={movie.id}
       data-poster
       ref={cardRef}
@@ -175,7 +174,7 @@ export const PosterCard = memo(function PosterCard({
         </div>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-2.5 pt-14 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
           {wall ? (
-            <p className="mb-1 line-clamp-2 text-[12.5px] leading-tight font-semibold text-white">{movie.name}</p>
+            <p className="mb-1 line-clamp-2 text-[14px] leading-tight font-medium tracking-[-0.01em] text-white/92">{movie.name}</p>
           ) : null}
           {movie.badges.length ? (
             <QualityBadges
@@ -200,8 +199,8 @@ export const PosterCard = memo(function PosterCard({
       </div>
       {wall ? null : (
         <button type="button" onClick={() => onOpen(movie)} className="mt-2 block w-full text-left" tabIndex={-1}>
-          <p className="truncate text-[13px] font-medium text-text group-hover:text-white">{movie.name}</p>
-          {meta ? <p className="truncate text-[11px] text-dim tabular">{meta}</p> : null}
+          <p className="truncate text-[14px] font-medium tracking-[-0.01em] text-white/92 group-hover:text-white">{movie.name}</p>
+          {meta ? <p className="truncate text-[12px] font-normal tracking-normal text-white/55 tabular">{meta}</p> : null}
         </button>
       )}
       {preview ? (

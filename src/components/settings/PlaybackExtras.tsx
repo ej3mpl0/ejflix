@@ -5,7 +5,7 @@ import { api } from "../../lib/api";
 import { useI18n } from "../../lib/locale-context";
 import { errorText } from "../../lib/errors";
 import { useSettings } from "../../lib/settings-context";
-import { fieldClass as field } from "../../lib/ui";
+import { fieldClass as field, labelClass } from "../../lib/ui";
 import { Select } from "../Select";
 import { Pill } from "../Pill";
 import { OUTLINES, SUB_POSITIONS, subPosLabel } from "../SubtitleTools";
@@ -46,20 +46,23 @@ export function SubtitleStyleSection() {
 
   return (
     <SettingsSection title={t("subStyleTitle")} description={t("subStyleHint")}>
-      {/* Preview over a frame-like backdrop; the text sits where mpv would put it. */}
-      <div className="relative my-3 aspect-[16/6] max-h-44 w-full overflow-hidden rounded-btn bg-[linear-gradient(135deg,#3a4a5a,#1b232b_60%,#4a3a2a)]">
-        <span
-          className="absolute left-1/2 max-w-[90%] -translate-x-1/2 rounded px-2 text-center font-semibold whitespace-nowrap transition-[bottom] duration-150"
-          style={{
-            bottom: `calc(${100 - playback.subPos}% + 10px)`,
-            color: playback.subColor,
-            fontSize: `${Math.round(18 * playback.subScale)}px`,
-            background: box ? "rgb(0 0 0 / 0.7)" : "transparent",
-            textShadow: shadow,
-          }}
-        >
-          {t("subPreview")}
-        </span>
+      {/* Preview over a film-like dark frame; the text sits where mpv would put it. */}
+      <div className="p-5">
+        <div className="img-outline relative aspect-[16/6] max-h-44 w-full overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_68%_22%,rgb(122_142_166_/_0.35),transparent_58%),linear-gradient(155deg,#242c35,#13161b_55%,#271e19)]">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/55 to-transparent" />
+          <span
+            className="absolute left-1/2 max-w-[90%] -translate-x-1/2 rounded-md px-2.5 py-0.5 text-center font-semibold whitespace-nowrap transition-[bottom,color,font-size] duration-150 ease-std"
+            style={{
+              bottom: `calc(${100 - playback.subPos}% + 10px)`,
+              color: playback.subColor,
+              fontSize: `${Math.round(18 * playback.subScale)}px`,
+              background: box ? "rgb(0 0 0 / 0.72)" : "transparent",
+              textShadow: shadow,
+            }}
+          >
+            {t("subPreview")}
+          </span>
+        </div>
       </div>
       <SettingsRow label={t("subSize")}>
         <Select
@@ -76,10 +79,10 @@ export function SubtitleStyleSection() {
           value={playback.subColor}
           onChange={(subColor) => set({ subColor }, [["sub-color", subColor]])}
           options={[
-            { value: "#FFFFFF", label: t("colorWhite") },
-            { value: "#FFE45C", label: t("colorYellow") },
-            { value: "#7DF9FF", label: t("colorCyan") },
-            { value: "#9CFF8A", label: t("colorGreen") },
+            { value: "#FFFFFF", label: t("colorWhite"), dot: "#FFFFFF" },
+            { value: "#FFE45C", label: t("colorYellow"), dot: "#FFE45C" },
+            { value: "#7DF9FF", label: t("colorCyan"), dot: "#7DF9FF" },
+            { value: "#9CFF8A", label: t("colorGreen"), dot: "#9CFF8A" },
           ]}
         />
       </SettingsRow>
@@ -188,9 +191,9 @@ export function OpenSubtitlesSection() {
 
   return (
     <SettingsSection title={t("opensubtitlesTitle")} description={t("opensubtitlesHint")}>
-      <div className="space-y-4 py-4">
+      <div className="space-y-4 px-5 py-4">
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-medium">{t("opensubtitlesApiKey")}</span>
+          <span className={labelClass}>{t("opensubtitlesApiKey")}</span>
           <input
             value={apiKey}
             maxLength={128}
@@ -202,12 +205,12 @@ export function OpenSubtitlesSection() {
           />
         </label>
         {!playback.opensubtitlesApiKey ? (
-          <div className="flex flex-wrap items-center gap-3 rounded-btn bg-white/4 px-3 py-2.5 text-[12px] text-dim">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl bg-white/[0.04] px-3.5 py-2.5 text-[12.5px] text-white/60 shadow-[inset_0_0_0_1px_rgb(255_255_255_/_0.05)]">
             <span className="min-w-0 flex-1">{t("opensubtitlesKeyHint")}</span>
             <Pill
               size="sm"
-              variant="ghost"
-              icon={<ExternalLink size={14} />}
+              variant="tonal"
+              icon={<ExternalLink size={14} strokeWidth={1.75} />}
               onClick={() => void api.openExternal(OPENSUBTITLES_KEY_URL).catch(() => undefined)}
             >
               {t("opensubtitlesGetKey")}
@@ -216,7 +219,7 @@ export function OpenSubtitlesSection() {
         ) : null}
         <div className="grid gap-4 md:grid-cols-2">
           <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium">{t("opensubtitlesUser")}</span>
+            <span className={labelClass}>{t("opensubtitlesUser")}</span>
             <input
               value={user}
               maxLength={100}
@@ -234,7 +237,7 @@ export function OpenSubtitlesSection() {
               if (password) savePassword(password);
             }}
           >
-            <span className="mb-1.5 block text-[13px] font-medium">{t("opensubtitlesPassword")}</span>
+            <span className={labelClass}>{t("opensubtitlesPassword")}</span>
             <span className="flex gap-2">
               <input
                 type="password"
@@ -250,11 +253,11 @@ export function OpenSubtitlesSection() {
                 className={field}
               />
               {password ? (
-                <Pill type="submit" size="sm" className="h-11">
+                <Pill type="submit" variant="primary" size="md">
                   {t("save")}
                 </Pill>
               ) : hasPassword ? (
-                <Pill size="sm" variant="ghost" className="h-11" onClick={() => savePassword("")}>
+                <Pill size="md" variant="tonal" onClick={() => savePassword("")}>
                   {t("opensubtitlesForget")}
                 </Pill>
               ) : null}
@@ -262,13 +265,13 @@ export function OpenSubtitlesSection() {
           </form>
         </div>
         {saved ? (
-          <p className="flex items-center gap-1.5 text-[12px] text-dim">
-            <Check size={13} />
+          <p className="flex items-center gap-1.5 text-[12.5px] text-success">
+            <Check size={14} strokeWidth={2} />
             {t("opensubtitlesSaved")}
           </p>
         ) : null}
-        {error ? <p className="text-[12px] text-danger">{error}</p> : null}
-        <p className="text-[12px] text-dim">{t("opensubtitlesAccountHint")}</p>
+        {error ? <p className="text-[12.5px] text-danger">{error}</p> : null}
+        <p className="text-[12.5px] text-white/45">{t("opensubtitlesAccountHint")}</p>
       </div>
     </SettingsSection>
   );

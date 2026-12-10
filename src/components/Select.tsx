@@ -160,20 +160,20 @@ export function Select<T extends string>({
         onClick={() => setOpen((v) => !v)}
         onKeyDown={onKeyDown}
         className={cn(
-          "flex items-center justify-between gap-3 border text-left text-text transition-colors duration-150",
+          "btn-press tabular flex items-center justify-between gap-3 text-left text-text transition-[background-color,box-shadow,transform] duration-150 ease-std",
           // cn() does not merge conflicting utilities: only apply the default size when the
           // caller does not set one.
           !/(^|\s)h-/.test(className ?? "") && "h-10",
           !/(^|\s)min-w-/.test(className ?? "") && "min-w-[180px]",
           variant === "field"
-            ? "rounded-btn border-white/12 bg-black/40 px-3 text-sm hover:border-white/20"
-            : "rounded-pill border-transparent bg-white/6 pr-3 pl-4 text-[13px] font-medium hover:bg-white/10",
-          open && "border-accent",
+            ? "rounded-[11px] bg-white/[0.05] pl-3.5 pr-3 text-[14px] shadow-[inset_0_1px_2px_rgb(0_0_0_/_0.25),0_0_0_1px_rgb(255_255_255_/_0.08)] hover:bg-white/[0.075] hover:shadow-[inset_0_1px_2px_rgb(0_0_0_/_0.25),0_0_0_1px_rgb(255_255_255_/_0.14)]"
+            : "rounded-pill bg-white/6 pr-3 pl-4 text-[13px] font-medium shadow-[0_0_0_1px_rgb(255_255_255_/_0.06)] hover:bg-white/10",
+          open && "bg-panel shadow-[inset_0_0_0_1.5px_var(--color-text)]",
           className,
         )}
       >
         <span className="truncate">{current?.label ?? ""}</span>
-        <ChevronDown size={15} className={cn("shrink-0 text-dim transition-transform duration-150", open && "rotate-180")} />
+        <ChevronDown size={16} strokeWidth={1.75} className={cn("shrink-0 text-dim transition-transform duration-150", open && "rotate-180")} />
       </button>
       {open && box
         ? createPortal(
@@ -199,13 +199,13 @@ export function Select<T extends string>({
                     onMouseEnter={() => setActive(index)}
                     onClick={() => choose(index)}
                     className={cn(
-                      "flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-[13px] hover:bg-white/8",
-                      selected ? "font-medium text-accent" : "text-text",
+                      "tabular flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] px-2.5 text-left text-[13.5px] transition-colors duration-100 hover:bg-white/8",
+                      selected ? "font-medium text-accent" : "text-white/90",
                       index === active && "bg-white/8",
                     )}
                   >
                     <span className="truncate">{option.label}</span>
-                    {selected ? <Check size={14} className="shrink-0" /> : null}
+                    {selected ? <Check size={16} strokeWidth={2} className="shrink-0" /> : null}
                   </button>
                 );
               })}

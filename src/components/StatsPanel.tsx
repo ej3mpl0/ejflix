@@ -99,16 +99,21 @@ export function StatsPanel({
 
   return (
     <div
-      className="absolute top-20 left-6 z-30 w-[min(440px,calc(100vw-48px))] rounded-2xl bg-black/75 p-4 text-[12px] text-white/90 shadow-[0_12px_32px_rgb(0_0_0_/_0.5)] backdrop-blur-md"
+      className="absolute top-20 left-6 z-30 w-[min(440px,calc(100vw-48px))] rounded-card bg-black/75 p-4 text-[12px] text-white/90 shadow-[0_12px_32px_rgb(0_0_0_/_0.5),0_0_0_1px_oklch(1_0_0_/_0.08)] backdrop-blur-md"
       onClick={(e) => e.stopPropagation()}
     >
       <div className="mb-2 flex items-center justify-between">
         <p className="text-[13px] font-semibold text-muted">{t("statsTitle")}</p>
-        <button type="button" onClick={onClose} aria-label={t("close")} className="grid h-7 w-7 place-items-center rounded-full hover:bg-white/10">
-          <X size={14} />
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("close")}
+          className="btn-press relative grid h-7 w-7 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white after:absolute after:top-1/2 after:left-1/2 after:h-10 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2"
+        >
+          <X size={16} strokeWidth={1.75} />
         </button>
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 font-mono">
+      <dl className="tabular grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 font-mono">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-dim">{label}</dt>

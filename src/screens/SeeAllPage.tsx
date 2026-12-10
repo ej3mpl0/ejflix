@@ -129,7 +129,7 @@ export function SeeAllPage({
               <Pill
                 variant="ghost"
                 pill
-                icon={<Pencil size={15} />}
+                icon={<Pencil size={16} strokeWidth={1.75} />}
                 onClick={() => {
                   setName(list.name);
                   setEditing(true);
@@ -142,7 +142,7 @@ export function SeeAllPage({
                 prompt={t("deleteListAsk")}
                 onConfirm={() => remove(list.id)}
                 trigger={(ask) => (
-                  <Pill variant="ghost" pill icon={<Trash2 size={15} />} onClick={ask}>
+                  <Pill variant="ghost" pill icon={<Trash2 size={16} strokeWidth={1.75} />} onClick={ask}>
                     {t("deleteList")}
                   </Pill>
                 )}
@@ -159,7 +159,7 @@ export function SeeAllPage({
               gapX={14}
               gapY={14}
               aspectRatio={2 / 3}
-              extraHeight={44}
+              extraHeight={48}
               trailing={loading && !list ? <PosterGridItemsSkeleton count={6} titles /> : null}
               renderItem={(movie, i) => (
                 <PosterCard
@@ -174,7 +174,7 @@ export function SeeAllPage({
                           {
                             id: "remove",
                             label: t("removeFromThisList"),
-                            icon: <X size={15} />,
+                            icon: <X size={16} strokeWidth={1.75} />,
                             onSelect: () => void setItem(list.id, movie, false),
                           },
                         ]

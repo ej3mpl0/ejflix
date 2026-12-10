@@ -5,6 +5,7 @@ import { cn } from "../lib/format";
 import { fieldClass } from "../lib/ui";
 import { useI18n } from "../lib/locale-context";
 import { Dialog } from "./Dialog";
+import { BetaBadge } from "./PartyButton";
 import { PartyInfo } from "./PartyInfo";
 import { Pill } from "./Pill";
 
@@ -62,25 +63,28 @@ export function PartyDialog({
       onEscape={onClose}
       onBackdrop={onClose}
       z="z-[80]"
-      className="flex max-h-[86vh] w-[min(440px,94vw)] flex-col overflow-hidden rounded-card bg-surface shadow-[0_24px_80px_rgb(0_0_0_/_0.55)]"
+      className="flex max-h-[86vh] w-[min(440px,94vw)] flex-col overflow-hidden rounded-card bg-surface shadow-[0_24px_80px_rgb(0_0_0_/_0.55),0_0_0_1px_oklch(1_0_0_/_0.08)]"
     >
       <div className="flex items-start gap-3 px-6 pt-6 pb-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent/15 text-accent">
-          <PartyPopper size={19} />
+          <PartyPopper size={20} strokeWidth={1.75} />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 id="party-title" className="text-[18px] font-semibold">
-            {t("partyTitle")}
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 id="party-title" className="text-[18px] font-semibold">
+              {t("partyTitle")}
+            </h2>
+            <BetaBadge />
+          </div>
           <p className="text-[13px] text-dim">{active ? (status.host ? t("partyHostHint") : t("partyJoined")) : t("partyStartHint")}</p>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label={t("close")}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white/70 hover:bg-white/10"
+          className="btn-press grid h-10 w-10 shrink-0 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white"
         >
-          <X size={18} />
+          <X size={20} strokeWidth={1.75} />
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
@@ -124,14 +128,9 @@ export function PartyDialog({
                   aria-describedby="party-code-hint"
                   className={cn(fieldClass, "min-w-0 flex-1 font-mono tracking-[0.06em]")}
                 />
-                <button
-                  type="submit"
-                  disabled={busy || !code.trim()}
-                  className="btn-press inline-flex h-11 shrink-0 items-center gap-2 rounded-btn bg-accent px-4 text-[14px] font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60"
-                >
-                  <LogIn size={16} />
+                <Pill type="submit" variant="primary" icon={<LogIn size={16} strokeWidth={1.75} />} disabled={busy || !code.trim()}>
                   {t("partyJoin")}
-                </button>
+                </Pill>
               </div>
               <p id="party-code-hint" className="text-[12px] text-dim">
                 {t("partyJoinHint")}

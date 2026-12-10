@@ -48,11 +48,11 @@ export function ProductionInfo({
 
   return (
     <section>
-      <h2 className={aside ? "mb-3 text-[15px] font-semibold" : "mb-4 text-[18px] font-semibold"}>{t("production")}</h2>
-      <dl className={cn("grid gap-x-8 gap-y-3 text-[13px]", !aside && "md:grid-cols-2")}>
+      <h2 className={aside ? "mb-3 text-[16px] font-semibold tracking-[-0.02em] text-white/95" : "mb-4 text-[20px] font-semibold tracking-[-0.02em] text-white/95"}>{t("production")}</h2>
+      <dl className={cn("grid gap-x-8 gap-y-3 text-[13px] font-normal tracking-normal", !aside && "md:grid-cols-2")}>
         {rows.map((row) => (
           <div key={row.label} className="flex gap-3">
-            <dt className={cn("shrink-0 text-dim", aside ? "w-20" : "w-24")}>{row.label}</dt>
+            <dt className={cn("shrink-0 text-white/55", aside ? "w-20" : "w-24")}>{row.label}</dt>
             <dd className="min-w-0 text-text">{row.value}</dd>
           </div>
         ))}

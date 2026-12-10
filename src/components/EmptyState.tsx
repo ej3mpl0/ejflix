@@ -25,9 +25,9 @@ export function EmptyState({
   children?: ReactNode;
 }) {
   return (
-    <div className={cn("rounded-card bg-surface px-8 py-12 text-center", large && "mx-auto max-w-[560px]", className)}>
+    <div className={cn("card-depth rounded-card bg-surface px-8 py-12 text-center", large && "mx-auto max-w-[560px]", className)}>
       {icon ? (
-        <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-accent-soft text-accent">{icon}</span>
+        <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-xl bg-accent-soft text-accent">{icon}</span>
       ) : null}
       <p className={cn(large ? "text-[18px] font-semibold" : "text-[16px] font-medium", "[text-wrap:balance]")}>{title}</p>
       {hint ? <p className="mx-auto mt-1 max-w-[52ch] text-[13px] text-dim [overflow-wrap:anywhere]">{hint}</p> : null}

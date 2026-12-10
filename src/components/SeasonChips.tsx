@@ -1,3 +1,4 @@
+import { cn } from "../lib/format";
 import { Chip } from "./Chip";
 import { ScrollRow } from "./ScrollRow";
 import { useI18n } from "../lib/locale-context";
@@ -35,7 +36,10 @@ export function SeasonChips({
           {season.name}
           {season.unplayedCount && (!season.childCount || season.unplayedCount < season.childCount) ? (
             <span
-              className="rounded-full bg-accent px-1.5 text-[10.5px] leading-[16px] font-bold text-on-accent tabular"
+              className={cn(
+                "rounded-full px-1.5 text-[11px] leading-[16px] font-bold tabular",
+                season.id === value ? "bg-on-accent/15 text-on-accent" : "bg-accent text-on-accent",
+              )}
               title={t("unwatchedCount", { n: season.unplayedCount })}
               aria-label={t("unwatchedCount", { n: season.unplayedCount })}
             >

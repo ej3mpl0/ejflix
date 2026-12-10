@@ -4,6 +4,7 @@ import type { Reminder } from "../lib/types";
 import { api } from "../lib/api";
 import { channelInitials, formatTime, reminderKey } from "../lib/iptv";
 import { useI18n } from "../lib/locale-context";
+import { Pill } from "./Pill";
 
 /** An announced reminder stays on screen this long unless answered. */
 const SHOW_MS = 3 * 60_000;
@@ -81,9 +82,9 @@ export function ReminderAlerts({ enabled, onWatch }: { enabled: boolean; onWatch
       {alerts.map((reminder) => (
         <div
           key={reminderKey(reminder.channelId, reminder.start)}
-          className="toast-enter pointer-events-auto flex items-center gap-3 rounded-2xl bg-panel/95 p-3 pr-2 text-text shadow-[0_16px_40px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(255_255_255_/_0.1)] backdrop-blur-md"
+          className="toast-enter pointer-events-auto flex items-center gap-3 rounded-[20px] bg-panel/95 p-3 pr-2 text-text shadow-[0_16px_40px_rgb(0_0_0_/_0.5),0_0_0_1px_rgb(255_255_255_/_0.1)] backdrop-blur-md"
         >
-          <span className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-white/6 p-1.5">
+          <span className="img-outline grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-white/6 p-1.5">
             {reminder.logo ? (
               <img src={reminder.logo} alt="" className="max-h-full max-w-full object-contain" />
             ) : (
@@ -92,7 +93,7 @@ export function ReminderAlerts({ enabled, onWatch }: { enabled: boolean; onWatch
           </span>
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-[13px] font-semibold text-accent">
-              <BellRing size={12} aria-hidden />
+              <BellRing size={14} strokeWidth={1.75} aria-hidden />
               {reminder.start * 1000 > now ? t("reminderSoon") : t("reminderNow")}
             </p>
             <p className="truncate text-[14px] font-semibold">{reminder.title}</p>
@@ -100,24 +101,25 @@ export function ReminderAlerts({ enabled, onWatch }: { enabled: boolean; onWatch
               {reminder.channelName}, <span className="tabular">{formatTime(reminder.start, locale)}</span>
             </p>
           </div>
-          <button
-            type="button"
+          <Pill
+            variant="primary"
+            size="md"
+            className="btn-play"
+            icon={<Play size={14} fill="currentColor" />}
             onClick={() => {
               dismiss(reminder);
               onWatch(reminder);
             }}
-            className="btn-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-pill bg-accent px-3.5 text-[13px] font-semibold text-on-accent hover:bg-accent-hover"
           >
-            <Play size={14} fill="currentColor" />
             {t("watchNow")}
-          </button>
+          </Pill>
           <button
             type="button"
             aria-label={t("close")}
             onClick={() => dismiss(reminder)}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-dim hover:bg-white/10 hover:text-text"
+            className="btn-press grid h-10 w-10 shrink-0 place-items-center rounded-full text-dim hover:bg-white/10 hover:text-text"
           >
-            <X size={14} />
+            <X size={16} strokeWidth={1.75} />
           </button>
         </div>
       ))}

@@ -756,13 +756,19 @@ impl JellyfinClient {
         Ok(session)
     }
 
-    pub async fn validate(&self) -> Result<Session, String> {
-        let mut session = self.require_session().await?;
+    /// Validates a candidate session without exposing it in memory first, so an offline
+    /// or stale server never briefly appears connected while its timeout runs.
+    pub async fn validate_session(&self, mut session: Session) -> Result<Session, String> {
+        let url = format!("{}/Users/{}", session.server_url, session.user_id);
         let res = self
-            .get(&format!("/Users/{}", session.user_id))
-            .await?;
+            .client_for(&url)
+            .get(&url)
+            .timeout(Duration::from_secs(6))
+            .headers(auth_headers(&session.device_id, Some(&session.token)))
+            .send()
+            .await
+            .map_err(|e| crate::errors::detail("network", e))?;
         if !res.status().is_success() {
-            self.set_session(None).await;
             return Err(crate::errors::code("sessionExpired"));
         }
         if let Ok(value) = res.json::<Value>().await {
@@ -773,9 +779,20 @@ impl JellyfinClient {
                 &session.user_id,
                 value.get("PrimaryImageTag").and_then(|v| v.as_str()),
             ));
-            self.set_session(Some(session.clone())).await;
         }
+        self.set_session(Some(session.clone())).await;
         Ok(session)
+    }
+
+    pub async fn validate(&self) -> Result<Session, String> {
+        let session = self.require_session().await?;
+        match self.validate_session(session).await {
+            Ok(valid) => Ok(valid),
+            Err(err) => {
+                self.set_session(None).await;
+                Err(err)
+            }
+        }
     }
 
     /// Libraries (user views) that ejFlix can browse: movies, TV shows, mixed or plain folders.

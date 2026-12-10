@@ -16,7 +16,7 @@ export function RestrictedNotice({ leaving, top, onBack }: { leaving?: boolean; 
     >
       <EmptyState
         large
-        icon={<ShieldAlert size={26} />}
+        icon={<ShieldAlert size={24} strokeWidth={1.75} />}
         title={t("parentalBlockedTitle")}
         hint={t("parentalBlockedHint")}
         action={{ label: t("back"), onClick: onBack }}

@@ -51,7 +51,7 @@ export function PinInput({
           <span
             key={i}
             className={cn(
-              "grid h-16 w-14 place-items-center rounded-2xl border bg-black/40 text-[26px] font-semibold transition-colors duration-150",
+              "tabular grid h-16 w-14 place-items-center rounded-xl border bg-black/40 text-[26px] font-semibold transition-colors duration-150",
               i === value.length ? "border-accent" : "border-white/12",
               error && "border-danger",
             )}

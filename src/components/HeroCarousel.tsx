@@ -11,6 +11,8 @@ import { useTrailerGate, useTrailerUrl } from "../lib/trailer-autoplay";
 import { useSettings } from "../lib/settings-context";
 import { useReducedMotion } from "../lib/motion";
 import { useLocalizedInfo } from "../lib/localized";
+import { metahubLogoUrl } from "../lib/addons";
+import { TitleLogo } from "./TitleLogo";
 
 const AUTO_ADVANCE_MS = 8000;
 const DRAG_THRESHOLD = 60;
@@ -235,19 +237,18 @@ export function HeroCarousel({
       <div className="pointer-events-none absolute inset-y-0 left-0 w-[66%] bg-[linear-gradient(90deg,var(--color-base)_4%,color-mix(in_oklab,var(--color-base)_80%,transparent)_45%,transparent_100%)]" />
 
       <div key={current.id} className="absolute bottom-16 left-page max-w-[min(640px,60%)]">
-        {current.logoUrl ? (
-          <img
-            src={current.logoUrl}
-            alt={current.name}
-            className="enter mb-5 max-h-[112px] max-w-[62%] object-contain object-left drop-shadow-[0_4px_16px_rgb(0_0_0_/_0.5)]"
-          />
-        ) : (
-          <h1 className="enter mb-5 text-[clamp(40px,6vw,72px)] leading-[0.98] font-extrabold tracking-[-0.03em] [text-wrap:balance]">
-            {current.name}
-          </h1>
-        )}
+        <TitleLogo
+          name={current.name}
+          urls={[
+            localized?.logo,
+            current.logoUrl,
+            metahubLogoUrl(current.external?.imdb ?? current.providerIds?.Imdb),
+          ]}
+          imgClassName="enter mb-5 max-h-[112px] max-w-[min(420px,68%)] object-contain object-left drop-shadow-[0_4px_16px_rgb(0_0_0_/_0.5)]"
+          headingClassName="enter mb-5 text-[clamp(40px,6vw,72px)] leading-[0.98] font-extrabold tracking-[-0.03em] [text-wrap:balance]"
+        />
         {/* Spacing, not separator dots: the dot belongs to what is live. */}
-        <div className="enter enter-d1 mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] font-medium text-text/80">
+        <div className="enter enter-d1 tabular mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] font-medium text-text/80">
           {meta.map((part, i) => (
             <span key={`${part}-${i}`}>{part}</span>
           ))}
@@ -258,7 +259,7 @@ export function HeroCarousel({
           <QualityBadges badges={current.badges.slice(0, 3)} className="ml-1" />
         </div>
         {overview ? (
-          <p className="enter enter-d2 mb-6 line-clamp-3 max-w-[46ch] text-[15px] leading-[1.6] text-text/74">
+          <p className="enter enter-d2 mb-6 line-clamp-3 max-w-[46ch] text-[15px] font-normal leading-[1.6] tracking-normal text-white/75">
             {overview}
           </p>
         ) : null}
@@ -270,19 +271,19 @@ export function HeroCarousel({
           }}
           onPointerLeave={() => setAiming(false)}
         >
-          <Pill variant="primary" pill size="lg" className="btn-play" icon={<Play size={18} fill="currentColor" />} onClick={() => onPlay(current)}>
+          <Pill variant="primary" pill size="lg" className="btn-play" icon={<Play size={20} fill="currentColor" />} onClick={() => onPlay(current)}>
             {resume ? t("resume") : t("play")}
           </Pill>
-          <Pill variant="tonal" pill size="lg" className="backdrop-blur-md" icon={<Info size={18} />} onClick={() => onDetails(current)}>
+          <Pill variant="tonal" pill size="lg" className="backdrop-blur-md" icon={<Info size={20} strokeWidth={1.75} />} onClick={() => onDetails(current)}>
             {t("viewDetails")}
           </Pill>
-          {current.external ? null : <FavoriteButton movie={current} pill className="h-12" />}
+          {current.external ? null : <FavoriteButton movie={current} pill className="h-12 pr-7 pl-6 text-[15px] backdrop-blur-md" />}
         </div>
       </div>
 
       {count > 1 || trailerPhase === "playing" ? (
         <div
-          className="absolute right-page bottom-16 flex items-center gap-2"
+          className="absolute right-page bottom-14 flex items-center gap-0.5"
           data-hero-dots
           onPointerEnter={(e) => {
             if (e.pointerType !== "touch") setAiming(true);
@@ -290,7 +291,7 @@ export function HeroCarousel({
           onPointerLeave={() => setAiming(false)}
         >
           {trailerPhase === "playing" ? (
-            <TrailerMuteButton muted={muted} onToggle={() => setMuted((v) => !v)} className="mr-2 h-8 w-8" />
+            <TrailerMuteButton muted={muted} onToggle={() => setMuted((v) => !v)} className="mr-2" />
           ) : null}
           {reduced || count < 2 ? null : (
             // Always in sight: it is the one way to stop the rotation with a mouse or a finger.
@@ -299,10 +300,13 @@ export function HeroCarousel({
               onClick={() => setPaused((v) => !v)}
               aria-label={paused ? t("playSlides") : t("pauseSlides")}
               aria-pressed={paused}
-              className="mr-1 grid h-7 w-7 place-items-center rounded-full bg-black/40 text-white/80 opacity-70 transition-opacity duration-150 hover:bg-black/60 hover:text-white hover:opacity-100 focus-visible:opacity-100 data-[paused=true]:opacity-100"
+              className="btn-press relative mr-1.5 grid h-8 w-8 place-items-center rounded-full bg-black/40 text-white/80 opacity-75 transition-[opacity,transform,background-color,color] duration-150 hover:bg-black/60 hover:text-white hover:opacity-100 focus-visible:opacity-100 data-[paused=true]:opacity-100 after:absolute after:top-1/2 after:left-1/2 after:h-10 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2"
               data-paused={paused}
             >
-              {paused ? <Play size={12} fill="currentColor" /> : <Pause size={12} fill="currentColor" />}
+              <span className="relative grid h-3.5 w-3.5 place-items-center">
+                <Play size={14} fill="currentColor" className={`icon-swap absolute translate-x-px ${paused ? "icon-swap-on" : "icon-swap-off"}`} />
+                <Pause size={14} fill="currentColor" className={`icon-swap absolute ${paused ? "icon-swap-off" : "icon-swap-on"}`} />
+              </span>
             </button>
           )}
           {count < 2 ? null : items.map((item, i) => (
@@ -312,7 +316,7 @@ export function HeroCarousel({
               aria-current={i === safeIndex ? "true" : undefined}
               aria-label={t("slide", { n: i + 1 })}
               onClick={() => goTo(i)}
-              className="grid h-6 w-4 place-items-center"
+              className="grid h-10 w-6 place-items-center"
             >
               <span
                 className={cn(

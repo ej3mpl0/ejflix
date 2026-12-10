@@ -53,7 +53,10 @@ export function WatchedButton({
         }}
         className={cn(ICON_PILL, watched ? "text-accent" : "text-text", className)}
       >
-        {watched ? <CircleCheck size={19} /> : <Eye size={19} />}
+        <span className="relative grid h-5 w-5 place-items-center">
+          <CircleCheck size={20} className={`icon-swap absolute ${watched ? "icon-swap-on" : "icon-swap-off"}`} />
+          <Eye size={20} className={`icon-swap absolute ${watched ? "icon-swap-off" : "icon-swap-on"}`} />
+        </span>
       </button>
     );
   }
@@ -72,14 +75,17 @@ export function WatchedButton({
           void setPlayed(movie, !watched);
         }}
         className={cn(
-          "btn-press grid place-items-center rounded-full text-white disabled:opacity-60",
+          "btn-press relative grid place-items-center rounded-full text-white disabled:opacity-60 after:absolute after:top-1/2 after:left-1/2 after:h-10 after:w-10 after:-translate-x-1/2 after:-translate-y-1/2",
           variant === "outline"
-            ? "h-9 w-9 border border-white/25 hover:border-white/60"
-            : "h-8 w-8 bg-black/60 backdrop-blur-sm hover:bg-black/80",
+            ? "h-9 w-9 shadow-[0_0_0_1px_oklch(1_0_0_/_0.22)] hover:shadow-[0_0_0_1px_oklch(1_0_0_/_0.55)]"
+            : "h-9 w-9 bg-black/60 backdrop-blur-sm hover:bg-black/80",
           className,
         )}
       >
-        <CircleCheck size={15} className={watched ? "text-accent" : ""} />
+        <span className="relative grid h-4 w-4 place-items-center">
+          <CircleCheck size={16} strokeWidth={1.75} className={`icon-swap absolute text-accent ${watched ? "icon-swap-on" : "icon-swap-off"}`} />
+          <Eye size={16} strokeWidth={1.75} className={`icon-swap absolute ${watched ? "icon-swap-off" : "icon-swap-on"}`} />
+        </span>
       </button>
     );
   }
@@ -94,13 +100,16 @@ export function WatchedButton({
         void setPlayed(movie, !watched);
       }}
       className={cn(
-        "btn-press inline-flex h-11 items-center gap-2 bg-white/12 pr-5 pl-4 text-[14px] font-semibold text-white hover:bg-white/18 disabled:opacity-60",
-        pill ? "rounded-pill" : "rounded-btn",
+        "btn-press inline-flex h-10 items-center gap-2 rounded-pill bg-white/[0.09] pr-4 pl-3.5 text-[14px] font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255_/_0.07),0_0_0_1px_rgb(255_255_255_/_0.06)] hover:bg-white/[0.15] disabled:opacity-60",
+        pill && "rounded-pill",
         watched && "text-accent",
         className,
       )}
     >
-      {watched ? <CircleCheck size={18} /> : <Eye size={18} />}
+      <span className="relative grid h-5 w-5 place-items-center">
+        <CircleCheck size={20} className={`icon-swap absolute ${watched ? "icon-swap-on" : "icon-swap-off"}`} />
+        <Eye size={20} className={`icon-swap absolute ${watched ? "icon-swap-off" : "icon-swap-on"}`} />
+      </span>
       {watched ? t("watched") : t("markWatched")}
     </button>
   );

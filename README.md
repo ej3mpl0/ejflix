@@ -299,8 +299,8 @@ these:
   [serde](https://serde.rs/) and [rustls](https://github.com/rustls/rustls) behind it.
 - **[React](https://react.dev/)**, **[TypeScript](https://www.typescriptlang.org/)**,
   **[Vite](https://vite.dev/)** and **[Tailwind CSS](https://tailwindcss.com/)**, with
-  **[Lucide](https://lucide.dev/)** icons and the **[Rubik](https://fonts.google.com/specimen/Rubik)**
-  and **[Figtree](https://fonts.google.com/specimen/Figtree)** typefaces.
+  **[Lucide](https://lucide.dev/)** icons and the **[Switzer](https://www.fontshare.com/fonts/switzer)**
+  typeface.
 - **[Jellyfin](https://jellyfin.org/)**, whose HTTP API is what makes the library, the
   playback reporting and the trickplay previews possible.
 - The **[Stremio addon protocol](https://github.com/Stremio/stremio-addon-sdk)** and
