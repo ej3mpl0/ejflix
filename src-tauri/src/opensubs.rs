@@ -303,14 +303,22 @@ pub async fn download(
     if !file.status().is_success() {
         return Err(crate::errors::code("subDownloadFailed"));
     }
+    if file.content_length().is_some_and(|len| len as usize > MAX_SUBTITLE_BYTES) {
+        return Err(crate::errors::code("subTooLarge"));
+    }
     let bytes = file.bytes().await.map_err(|e| e.to_string())?;
     if bytes.len() > MAX_SUBTITLE_BYTES {
         return Err(crate::errors::code("subTooLarge"));
     }
     let dir = std::env::temp_dir().join("ejflix-subs");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("os-{file_id}.{ext}"));
-    std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+    let write_path = path.clone();
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::write(&write_path, &bytes).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     Ok(path)
 }
 

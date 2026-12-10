@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Globe, ListPlus, Play } from "lucide-react";
 import type { Movie } from "../lib/types";
 import { cn, formatRuntime, isRecentlyAdded } from "../lib/format";
@@ -9,10 +9,11 @@ import { useI18n } from "../lib/locale-context";
 import { useItemFlags } from "../lib/userdata-context";
 import { PosterPreview } from "./PosterPreview";
 import { KebabMenu, type MenuAction } from "./KebabMenu";
-import { listKeyOf, useCustomLists } from "../lib/lists-context";
+import { listKeyOf, useOpenListPicker } from "../lib/lists-context";
 import { ProgressTrack } from "./ProgressTrack";
 
 const PREVIEW_DELAY_MS = 500;
+const EMPTY_MENU: MenuAction[] = [];
 /** Only a real mouse gets the hover card (touch screens and pens would trip it on tap). */
 const finePointer = typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
 
@@ -26,13 +27,13 @@ const finePointer = typeof matchMedia === "function" && matchMedia("(hover: hove
  *
  * The hover overlay carries the quality badges, the play button and the "My list" heart.
  */
-export function PosterCard({
+export const PosterCard = memo(function PosterCard({
   movie,
   onOpen,
   onPlay,
   delay = 0,
   layout = "row",
-  menu = [],
+  menu = EMPTY_MENU,
   tag,
 }: {
   movie: Movie;
@@ -46,12 +47,11 @@ export function PosterCard({
   tag?: string;
 }) {
   const { t } = useI18n();
-  const { openPicker } = useCustomLists();
+  const openPicker = useOpenListPicker();
   const actions: MenuAction[] = listKeyOf(movie)
     ? [{ id: "lists", label: t("addToLists"), icon: <ListPlus size={15} />, onSelect: () => openPicker(movie) }, ...menu]
     : menu;
   const flags = useItemFlags(movie);
-  const [loaded, setLoaded] = useState(false);
   /** The artwork is gone (a 404 from the image host): the title stands in for it. */
   const [broken, setBroken] = useState(false);
   const runtime = formatRuntime(movie.runtimeTicks);
@@ -100,7 +100,7 @@ export function PosterCard({
         "group relative z-0 shrink-0 snap-start hover:z-10 focus-within:z-10",
         layout === "row" ? "w-[var(--poster-w)]" : "w-full",
       )}
-      style={{ animationDelay: `${delay}ms` }}
+      style={delay > 0 ? { animationDelay: `${delay}ms` } : undefined}
       data-item-id={movie.id}
       data-poster
       ref={cardRef}
@@ -128,9 +128,10 @@ export function PosterCard({
                 src={movie.posterUrl}
                 alt=""
                 loading="lazy"
-                onLoad={() => setLoaded(true)}
+                decoding="async"
+                onLoad={(e) => e.currentTarget.classList.add("img-fade")}
                 onError={() => setBroken(true)}
-                className={cn("h-full w-full object-cover", loaded && "img-fade")}
+                className="h-full w-full object-cover"
               />
             ) : (
               <div className="grid h-full place-items-center px-3 text-center text-sm text-muted">
@@ -166,7 +167,7 @@ export function PosterCard({
             <div className="opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
               <KebabMenu
                 label={t("moreOptions")}
-                className="bg-black/60 text-white/90 backdrop-blur-sm hover:bg-black/80"
+                className="bg-black/70 text-white/90 hover:bg-black/85"
                 actions={actions}
               />
             </div>
@@ -226,4 +227,4 @@ export function PosterCard({
       ) : null}
     </div>
   );
-}
+});

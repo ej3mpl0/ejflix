@@ -264,7 +264,11 @@ impl TorrentEngine {
     /// Drops every cached torrent that is not being watched right now.
     pub async fn cache_clear(&self, dir: &Path) {
         let session = self.session.lock().await.clone();
-        for entry in scan(dir) {
+        let dir = dir.to_path_buf();
+        let entries = tokio::task::spawn_blocking(move || scan(&dir))
+            .await
+            .unwrap_or_default();
+        for entry in entries {
             self.drop_torrent(session.as_ref(), &entry).await;
         }
     }
@@ -405,6 +409,7 @@ impl TorrentEngine {
 
     /// One HTTP request from mpv: a byte range of one file of one torrent.
     async fn handle_conn(self: Arc<Self>, mut socket: TcpStream) -> std::io::Result<()> {
+        let _ = socket.set_nodelay(true);
         let head = match tokio::time::timeout(Duration::from_secs(10), read_head(&mut socket)).await {
             Ok(Ok(head)) => head,
             _ => return Ok(()),
@@ -499,7 +504,10 @@ impl TorrentEngine {
     /// Frees cache space, oldest-used first, until `limit` fits; `keep` and anything
     /// being watched stay.
     async fn evict(&self, session: &Arc<Session>, dir: &Path, limit: u64, keep: &str) {
-        let mut entries = scan(dir);
+        let dir = dir.to_path_buf();
+        let mut entries = tokio::task::spawn_blocking(move || scan(&dir))
+            .await
+            .unwrap_or_default();
         let mut total: u64 = entries.iter().map(|e| e.bytes).sum();
         if total <= limit {
             return;
@@ -532,7 +540,11 @@ impl TorrentEngine {
         if let (Some(active), Some(session)) = (active, session) {
             let _ = session.delete(active.handle.id().into(), true).await;
         }
-        let _ = std::fs::remove_dir_all(&entry.path);
+        let path = entry.path.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = std::fs::remove_dir_all(&path);
+        })
+        .await;
         true
     }
 }

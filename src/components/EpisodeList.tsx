@@ -35,7 +35,7 @@ function EpisodeRow({
         aria-label={`${t("play")} ${episodeCode(episode, t("episodeCode"))} ${episode.name}`}
       >
         {episode.thumbUrl ? (
-          <img src={episode.thumbUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+          <img src={episode.thumbUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
         ) : null}
         <div className="absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity duration-150 group-hover/ep:opacity-100">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-white/90 text-black">

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Check, Play, X } from "lucide-react";
 import type { Movie } from "../lib/types";
 import { episodeCode, formatRuntime, remainingMinutes } from "../lib/format";
@@ -7,7 +8,7 @@ import { KebabMenu } from "./KebabMenu";
 import { ProgressTrack } from "./ProgressTrack";
 
 /** 16:9 card for "Continue watching" and "Next up" (movies and episodes). */
-export function ContinueCard({
+export const ContinueCard = memo(function ContinueCard({
   movie,
   onPlay,
   onOpen,
@@ -41,6 +42,7 @@ export function ContinueCard({
               src={image}
               alt=""
               loading="lazy"
+              decoding="async"
               className="h-full w-full object-cover opacity-0 transition-opacity duration-300"
               onLoad={(e) => e.currentTarget.classList.remove("opacity-0")}
             />
@@ -102,4 +104,4 @@ export function ContinueCard({
       </p>
     </div>
   );
-}
+});

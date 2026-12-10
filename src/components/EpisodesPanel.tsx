@@ -74,12 +74,13 @@ export function EpisodesPanel({
   useEffect(() => {
     if (!onlineMeta || seasonId == null) return;
     const prefer = online?.prefer;
+    const byKey = new Map(progress.map((p) => [p.key, p]));
     setEpisodes(
       sortedVideos(onlineMeta.videos)
         .filter((v) => String(v.season ?? 0) === seasonId)
         .map((v) => {
           const item = videoToMovie(onlineMeta, v);
-          const entry = progress.find((p) => p.key === v.id);
+          const entry = byKey.get(v.id);
           const pct = entry && entry.durationSeconds > 0 ? (entry.positionSeconds / entry.durationSeconds) * 100 : 0;
           return {
             ...item,

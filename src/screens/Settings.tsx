@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useState } from "react";
 import type { LocalProfile } from "../lib/types";
 import {
   ArrowLeft,
@@ -21,11 +21,30 @@ import {
   ShieldCheck,
   Clapperboard,
 } from "lucide-react";
-import { AddonsSection } from "../components/settings/AddonsSection";
-import { IptvSection } from "../components/settings/IptvSection";
-import { DiscordSection } from "../components/settings/DiscordSection";
-import { AboutSection } from "../components/settings/AboutSection";
-import { AccountSettings } from "../components/account/AccountSettings";
+const AddonsSection = lazy(() =>
+  import("../components/settings/AddonsSection").then((m) => ({ default: m.AddonsSection })),
+);
+const IptvSection = lazy(() =>
+  import("../components/settings/IptvSection").then((m) => ({ default: m.IptvSection })),
+);
+const DiscordSection = lazy(() =>
+  import("../components/settings/DiscordSection").then((m) => ({ default: m.DiscordSection })),
+);
+const AboutSection = lazy(() =>
+  import("../components/settings/AboutSection").then((m) => ({ default: m.AboutSection })),
+);
+const AccountSettings = lazy(() =>
+  import("../components/account/AccountSettings").then((m) => ({ default: m.AccountSettings })),
+);
+const UpdatesSection = lazy(() =>
+  import("../components/settings/UpdatesSection").then((m) => ({ default: m.UpdatesSection })),
+);
+const ParentalSection = lazy(() =>
+  import("../components/settings/ParentalSection").then((m) => ({ default: m.ParentalSection })),
+);
+const TraktSection = lazy(() =>
+  import("../components/settings/TraktSection").then((m) => ({ default: m.TraktSection })),
+);
 import { hasServer as sessionHasServer, type SavedServer, type Session, type SkipMode, type Countdown } from "../lib/types";
 import { api } from "../lib/api";
 import { cn, sessionAvatar } from "../lib/format";
@@ -43,11 +62,8 @@ import { SegmentedControl } from "../components/settings/SegmentedControl";
 import { LanguagePicker } from "../components/settings/LanguagePicker";
 import { ConfirmButton } from "../components/ConfirmButton";
 import { fieldClass as field } from "../lib/ui";
-import { UpdatesSection } from "../components/settings/UpdatesSection";
 import { OpenSubtitlesSection, SubtitleStyleSection, WatchingSection } from "../components/settings/PlaybackExtras";
 import type { MessageKey } from "../lib/i18n";
-import { ParentalSection } from "../components/settings/ParentalSection";
-import { TraktSection } from "../components/settings/TraktSection";
 
 /** "language" is kept as an id (old deep links) but lives in the General section now. */
 type Section =
@@ -497,6 +513,7 @@ export function Settings({
         </div>
 
         <div className="space-y-10" data-settings-content>
+          <Suspense fallback={null}>
           {section === "appearance" ? (
             <>
               <SettingsSection title={t("language")}>
@@ -674,6 +691,7 @@ export function Settings({
           {section === "parental" ? <ParentalSection onToast={onToast} /> : null}
 
           {section === "trakt" ? <TraktSection onToast={onToast} /> : null}
+          </Suspense>
         </div>
       </div>
     </div>

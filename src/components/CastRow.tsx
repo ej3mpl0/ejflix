@@ -37,7 +37,7 @@ export function CastRow({
           >
             <div className="img-outline mx-auto grid h-[88px] w-[88px] place-items-center overflow-hidden rounded-full bg-panel text-[22px] font-semibold text-muted transition-[transform,box-shadow] duration-150 group-hover/person:scale-105 group-hover/person:shadow-[0_0_0_2px_var(--color-text)] group-disabled/person:!scale-100 group-disabled/person:!shadow-none">
               {person.imageUrl ? (
-                <img src={person.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                <img src={person.imageUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
               ) : (
                 initials(person.name)
               )}

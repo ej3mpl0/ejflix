@@ -1,21 +1,25 @@
-import type { ReactNode } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { HeroCarousel } from "./HeroCarousel";
 import { PosterRow } from "./PosterRow";
 import { AddonRows } from "./AddonRows";
 import { CustomListRows, NewEpisodesRow, RecommendationRows } from "./DiscoveryRows";
 import type { HomeData, Movie } from "../lib/types";
+import type { CalendarEntry } from "../lib/calendar";
 import { useI18n } from "../lib/locale-context";
 
+const EMPTY_MOVIES: Movie[] = [];
+
 /** Home feed: hero carousel plus rows. Used for the main Home and for each library tab. */
-export function Feed({
+export const Feed = memo(function Feed({
   data,
   tv,
   featured,
-  myList = [],
-  onlineResume = [],
+  myList = EMPTY_MOVIES,
+  onlineResume = EMPTY_MOVIES,
   showAddons = false,
   empty = null,
   personal = null,
+  calendarFresh,
   onOpen,
   onPlay,
 }: {
@@ -34,12 +38,17 @@ export function Feed({
   empty?: ReactNode;
   /** Profile rows (main Home only): new episodes, custom lists, recommendations. */
   personal?: { userId: string; hasServer: boolean } | null;
+  /** Pre-loaded fresh calendar episodes from Home (avoids duplicate IPC). */
+  calendarFresh?: CalendarEntry[];
   onOpen: (movie: Movie) => void;
   onPlay: (movie: Movie) => void;
 }) {
   const { t } = useI18n();
-  const inProgress = new Set(data.resume.map((movie) => movie.id));
-  const nextUp = data.nextUp.filter((movie) => !inProgress.has(movie.id));
+  const nextUp = useMemo(() => {
+    if (!data.nextUp.length) return EMPTY_MOVIES;
+    const inProgress = new Set(data.resume.map((movie) => movie.id));
+    return data.nextUp.filter((movie) => !inProgress.has(movie.id));
+  }, [data.resume, data.nextUp]);
   const hero = featured ?? data.featured;
   const hasRows =
     data.resume.length || onlineResume.length || nextUp.length || myList.length || data.latest.length || data.genres.length || data.all.length || showAddons;
@@ -74,7 +83,7 @@ export function Feed({
         {nextUp.length ? (
           <PosterRow title={t("nextUp")} items={nextUp} variant="nextUp" onOpen={onOpen} onPlay={onPlay} />
         ) : null}
-        {personal ? <NewEpisodesRow {...personal} onOpen={onOpen} onPlay={onPlay} /> : null}
+        {personal ? <NewEpisodesRow {...personal} fresh={calendarFresh} onOpen={onOpen} onPlay={onPlay} /> : null}
         {myList.length ? <PosterRow title={t("myList")} items={myList} onOpen={onOpen} onPlay={onPlay} /> : null}
         {personal ? <CustomListRows {...personal} onOpen={onOpen} onPlay={onPlay} /> : null}
         {data.latest.length ? (
@@ -96,4 +105,4 @@ export function Feed({
       </div>
     </>
   );
-}
+});

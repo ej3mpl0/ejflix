@@ -7,6 +7,7 @@ import { useI18n } from "../lib/locale-context";
 import { errorText } from "../lib/errors";
 import { useSettings } from "../lib/settings-context";
 import { PosterCard } from "../components/PosterCard";
+import { VirtualGrid } from "../components/VirtualGrid";
 import { SentenceToken, fillSentence } from "../components/SentenceToken";
 import { PosterGridItemsSkeleton } from "../components/Skeletons";
 import { EmptyState } from "../components/EmptyState";
@@ -477,19 +478,27 @@ export function Discover({
         </div>
       ) : visible.length ? (
         <>
-          <div className={cn(grid, "transition-opacity duration-200", loading && "pointer-events-none opacity-50")} aria-busy={loading}>
-            {visible.map((movie, i) => (
+          <VirtualGrid
+            items={visible}
+            getKey={(movie) => movie.id}
+            minItemWidth="poster"
+            gapX={16}
+            gapY={8}
+            aspectRatio={2 / 3}
+            extraHeight={0}
+            className={cn("transition-opacity duration-200", loading && "pointer-events-none opacity-50")}
+            ariaBusy={loading}
+            trailing={loadingMore ? <PosterGridItemsSkeleton count={6} /> : null}
+            renderItem={(movie, i) => (
               <PosterCard
-                key={movie.id}
                 movie={movie}
                 onOpen={onOpen}
                 onPlay={onPlay}
                 layout="wall"
                 delay={Math.min(i, 24) * 20}
               />
-            ))}
-            {loadingMore ? <PosterGridItemsSkeleton count={6} /> : null}
-          </div>
+            )}
+          />
           {more ? (
             <LoadMoreButton loading={loading || loadingMore} onLoad={() => void fetchPage(false)} />
           ) : null}

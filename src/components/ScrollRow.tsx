@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "../lib/format";
 import { useI18n } from "../lib/locale-context";
@@ -22,24 +22,40 @@ export function ScrollRow({
 }) {
   const { t } = useI18n();
   const scroller = useRef<HTMLDivElement>(null);
+  const rafRef = useRef(0);
   const [edges, setEdges] = useState({ start: true, end: true });
 
-  const measure = () => {
+  const measure = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
     const max = el.scrollWidth - el.clientWidth;
-    setEdges({ start: el.scrollLeft <= 2, end: el.scrollLeft >= max - 2 });
-  };
+    const start = el.scrollLeft <= 2;
+    const end = el.scrollLeft >= max - 2;
+    setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+  }, []);
+
+  const scheduleMeasure = useCallback(() => {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      measure();
+    });
+  }, [measure]);
 
   useEffect(() => {
     measure();
     const el = scroller.current;
     if (!el) return;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(el);
-    for (const child of el.children) observer.observe(child);
-    return () => observer.disconnect();
-  }, []);
+    return () => {
+      observer.disconnect();
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+    };
+  }, [measure, scheduleMeasure]);
 
   const scrollBy = (dir: -1 | 1) => {
     const el = scroller.current;
@@ -64,7 +80,7 @@ export function ScrollRow({
 
   return (
     <div className="group/strip relative">
-      <div ref={scroller} onScroll={measure} className={cn("no-scrollbar flex overflow-x-auto", gap, className)} {...aria}>
+      <div ref={scroller} onScroll={scheduleMeasure} className={cn("no-scrollbar flex overflow-x-auto", gap, className)} {...aria}>
         {children}
       </div>
       {arrow(-1, edges.start)}

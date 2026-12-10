@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Grid2x2Check, Grid2x2Plus, History, Play, Star } from "lucide-react";
 import type { Channel, EpgNow } from "../lib/types";
 import { cn } from "../lib/format";
@@ -14,12 +14,13 @@ import { ProgressTrack } from "./ProgressTrack";
  * absolutely positioned (a tall logo cannot stretch it), logos share one bounding box
  * so small and large images look alike, and the text block is two single lines.
  */
-export function ChannelCard({
+export const ChannelCard = memo(function ChannelCard({
   channel,
   epg,
   onPlay,
   onFavorite,
-  multiview,
+  inMultiview = false,
+  onToggleMultiview,
   delay = 0,
 }: {
   channel: Channel;
@@ -27,7 +28,8 @@ export function ChannelCard({
   onPlay: (channel: Channel) => void;
   onFavorite: (channel: Channel, on: boolean) => void;
   /** "Add to multi-view" toggle (live channels only). */
-  multiview?: { active: boolean; onToggle: (channel: Channel) => void };
+  inMultiview?: boolean;
+  onToggleMultiview?: (channel: Channel) => void;
   delay?: number;
 }) {
   const { t, locale } = useI18n();
@@ -38,7 +40,7 @@ export function ChannelCard({
   const line = "block overflow-hidden text-ellipsis whitespace-nowrap";
 
   return (
-    <div className="group relative" style={{ animationDelay: `${delay}ms` }} data-item-id={`live:${channel.id}`}>
+    <div className="group relative" style={delay > 0 ? { animationDelay: `${delay}ms` } : undefined} data-item-id={`live:${channel.id}`}>
       <button
         type="button"
         onClick={() => onPlay(channel)}
@@ -51,6 +53,7 @@ export function ChannelCard({
               src={channel.logo}
               alt=""
               loading="lazy"
+              decoding="async"
               onError={() => setBroken(true)}
               className="absolute inset-0 m-auto h-[56%] w-[68%] rounded-md object-contain drop-shadow-[0_4px_12px_rgb(0_0_0_/_0.5)]"
             />
@@ -60,7 +63,7 @@ export function ChannelCard({
             </span>
           )}
           {channel.number != null ? (
-            <span className="absolute top-2 left-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white/85 tabular backdrop-blur-sm">
+            <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white/85 tabular">
               {channel.number}
             </span>
           ) : null}
@@ -112,27 +115,27 @@ export function ChannelCard({
         title={channel.favorite ? t("removeFavorite") : t("addFavorite")}
         className={cn(
           // Not `icon-hit`: that class sets position: relative and would pull the star out of the card.
-          "absolute top-2 right-2 z-10 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white/85 backdrop-blur-sm transition-opacity duration-150 hover:bg-black/75 hover:text-white",
+          "absolute top-2 right-2 z-10 grid h-8 w-8 place-items-center rounded-full bg-black/70 text-white/85 transition-opacity duration-150 hover:bg-black/85 hover:text-white",
           channel.favorite ? "text-star opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
         )}
       >
         <Star size={15} fill={channel.favorite ? "currentColor" : "none"} />
       </button>
-      {multiview && channel.kind === "live" ? (
+      {onToggleMultiview && channel.kind === "live" ? (
         <button
           type="button"
-          onClick={() => multiview.onToggle(channel)}
-          aria-label={multiview.active ? t("multiviewRemove") : t("multiviewAdd")}
-          aria-pressed={multiview.active}
-          title={multiview.active ? t("multiviewRemove") : t("multiviewAdd")}
+          onClick={() => onToggleMultiview(channel)}
+          aria-label={inMultiview ? t("multiviewRemove") : t("multiviewAdd")}
+          aria-pressed={inMultiview}
+          title={inMultiview ? t("multiviewRemove") : t("multiviewAdd")}
           className={cn(
-            "absolute top-2 right-11 z-10 grid h-8 w-8 place-items-center rounded-full bg-black/55 text-white/85 backdrop-blur-sm transition-opacity duration-150 hover:bg-black/75 hover:text-white",
-            multiview.active ? "text-accent opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+            "absolute top-2 right-11 z-10 grid h-8 w-8 place-items-center rounded-full bg-black/70 text-white/85 transition-opacity duration-150 hover:bg-black/85 hover:text-white",
+            inMultiview ? "text-accent opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
           )}
         >
-          {multiview.active ? <Grid2x2Check size={15} /> : <Grid2x2Plus size={15} />}
+          {inMultiview ? <Grid2x2Check size={15} /> : <Grid2x2Plus size={15} />}
         </button>
       ) : null}
     </div>
   );
-}
+});

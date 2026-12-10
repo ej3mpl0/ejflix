@@ -340,29 +340,34 @@ pub fn merge_tombstones(a: &[Tombstone], b: &[Tombstone], now: u64) -> Vec<Tombs
 /// removed it after it was added; the name of the newer copy wins.
 fn merge_list(local: &CustomList, server: &CustomList, now: u64) -> CustomList {
     let cutoff = now.saturating_sub(TOMBSTONE_TTL_MS);
-    let mut removed: Vec<Removed> = Vec::new();
+    let mut removed_map: std::collections::HashMap<&str, u64> = std::collections::HashMap::new();
     for r in local.removed.iter().chain(&server.removed) {
         if r.key.is_empty() || r.removed_ms < cutoff {
             continue;
         }
-        match removed.iter_mut().find(|x| x.key == r.key) {
-            Some(x) => x.removed_ms = x.removed_ms.max(r.removed_ms),
-            None => removed.push(r.clone()),
-        }
+        removed_map
+            .entry(r.key.as_str())
+            .and_modify(|ts| *ts = (*ts).max(r.removed_ms))
+            .or_insert(r.removed_ms);
     }
     let mut seen = std::collections::HashSet::new();
     let mut items: Vec<ListItem> = local
         .items
         .iter()
         .chain(&server.items)
-        .filter(|i| seen.insert(i.key.clone()))
-        .filter(|i| !removed.iter().any(|r| r.key == i.key && r.removed_ms >= i.added_ms))
+        .filter(|i| seen.insert(i.key.as_str()))
+        .filter(|i| !removed_map.get(i.key.as_str()).is_some_and(|&ts| ts >= i.added_ms))
         .cloned()
         .collect();
     // Newest first, as the list shows them (stable: ties keep this PC's order).
     items.sort_by(|a, b| b.added_ms.cmp(&a.added_ms));
     // A title added back after its removal needs no tombstone any more.
-    removed.retain(|r| !items.iter().any(|i| i.key == r.key));
+    let kept: std::collections::HashSet<&str> = items.iter().map(|i| i.key.as_str()).collect();
+    let removed: Vec<Removed> = removed_map
+        .into_iter()
+        .filter(|(k, _)| !kept.contains(k))
+        .map(|(k, removed_ms)| Removed { key: k.to_string(), removed_ms })
+        .collect();
     let newer = if server.updated_ms > local.updated_ms { server } else { local };
     let created = [local.created_ms, server.created_ms].into_iter().filter(|&t| t > 0).min().unwrap_or(0);
     CustomList {

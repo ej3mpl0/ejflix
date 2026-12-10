@@ -586,21 +586,28 @@ async fn fetch_list(app: &tauri::AppHandle, uid: &str, path: &str) -> Result<Vec
 #[tauri::command]
 pub async fn trakt_import(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<ImportReport, String> {
     let uid = user_id(&app, &state).await?;
-    let watchlist_movies = fetch_list(&app, &uid, "/sync/watchlist/movies").await?;
-    let watchlist_shows = fetch_list(&app, &uid, "/sync/watchlist/shows").await?;
-    let watched_movies = fetch_list(&app, &uid, "/sync/watched/movies").await?;
-    let watched_shows = fetch_list(&app, &uid, "/sync/watched/shows").await?;
-
     let jellyfin = &state.jellyfin;
-    let index = match jellyfin.session().await {
-        Some(_) => Some(Index::build(jellyfin.provider_index().await?)),
-        None => None,
+    let index_fut = async {
+        match jellyfin.session().await {
+            Some(_) => Ok(Some(Index::build(jellyfin.provider_index().await?))),
+            None => Ok(None),
+        }
     };
+    let (watchlist_movies, watchlist_shows, watched_movies, watched_shows, index) = tokio::try_join!(
+        fetch_list(&app, &uid, "/sync/watchlist/movies"),
+        fetch_list(&app, &uid, "/sync/watchlist/shows"),
+        fetch_list(&app, &uid, "/sync/watched/movies"),
+        fetch_list(&app, &uid, "/sync/watched/shows"),
+        index_fut,
+    )?;
+
     let mut online = OnlineChanges::new(crate::addons::load_library(&app, &uid));
     let mut report = ImportReport::default();
     let now = crate::addons::now_ms();
+    let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(8));
 
     // Watchlist.
+    let mut to_favorite: Vec<String> = Vec::new();
     for (row, key, kind, jf_kind) in watchlist_movies
         .iter()
         .map(|r| (r, "movie", "movie", "Movie"))
@@ -609,8 +616,10 @@ pub async fn trakt_import(app: tauri::AppHandle, state: State<'_, AppState>) -> 
         let Some(media) = row.get(key) else { continue };
         let ids = ids_of(media);
         if let Some(item) = index.as_ref().and_then(|i| i.find(jf_kind, &ids)) {
-            if item.favorite || jellyfin.set_favorite(&item.id, true).await.is_ok() {
+            if item.favorite {
                 report.watchlist += 1;
+            } else {
+                to_favorite.push(item.id.clone());
             }
             continue;
         }
@@ -625,12 +634,15 @@ pub async fn trakt_import(app: tauri::AppHandle, state: State<'_, AppState>) -> 
     }
 
     // Watched films.
+    let mut to_mark_movies: Vec<String> = Vec::new();
     for row in &watched_movies {
         let Some(media) = row.get("movie") else { continue };
         let ids = ids_of(media);
         if let Some(item) = index.as_ref().and_then(|i| i.find("Movie", &ids)) {
-            if item.played || jellyfin.set_played(&item.id, true).await.is_ok() {
+            if item.played {
                 report.watched += 1;
+            } else {
+                to_mark_movies.push(item.id.clone());
             }
             continue;
         }
@@ -645,6 +657,7 @@ pub async fn trakt_import(app: tauri::AppHandle, state: State<'_, AppState>) -> 
     }
 
     // Watched episodes, per show.
+    let mut jf_shows: Vec<(String, Vec<(i32, i32)>)> = Vec::new();
     for row in &watched_shows {
         let Some(media) = row.get("show") else { continue };
         let ids = ids_of(media);
@@ -669,14 +682,10 @@ pub async fn trakt_import(app: tauri::AppHandle, state: State<'_, AppState>) -> 
             .filter(|(season, _, _)| *season >= 0)
             .collect();
         if let Some(item) = index.as_ref().and_then(|i| i.find("Series", &ids)) {
-            let library = jellyfin.episode_index(&item.id).await.unwrap_or_default();
-            for (season, episode, _) in &episodes {
-                if let Some((id, _, _, played)) = library.iter().find(|(_, s, e, _)| s == season && e == episode) {
-                    if *played || jellyfin.set_played(id, true).await.is_ok() {
-                        report.episodes += 1;
-                    }
-                }
-            }
+            jf_shows.push((
+                item.id.clone(),
+                episodes.into_iter().map(|(s, e, _)| (s, e)).collect(),
+            ));
             report.watched += 1;
             continue;
         }
@@ -702,6 +711,60 @@ pub async fn trakt_import(app: tauri::AppHandle, state: State<'_, AppState>) -> 
         }
         report.watched += 1;
     }
+
+    // Apply Jellyfin flags with bounded concurrency.
+    let (fav_results, movie_results, show_indices) = tokio::join!(
+        futures_util::future::join_all(to_favorite.into_iter().map(|id| {
+            let gate = std::sync::Arc::clone(&gate);
+            async move {
+                let _permit = gate.acquire().await.ok()?;
+                jellyfin.set_favorite(&id, true).await.ok().map(|_| ())
+            }
+        })),
+        futures_util::future::join_all(to_mark_movies.into_iter().map(|id| {
+            let gate = std::sync::Arc::clone(&gate);
+            async move {
+                let _permit = gate.acquire().await.ok()?;
+                jellyfin.set_played(&id, true).await.ok().map(|_| ())
+            }
+        })),
+        futures_util::future::join_all(jf_shows.into_iter().map(|(series_id, eps)| {
+            let gate = std::sync::Arc::clone(&gate);
+            async move {
+                let _permit = gate.acquire().await.ok();
+                let library = jellyfin.episode_index(&series_id).await.unwrap_or_default();
+                (library, eps)
+            }
+        })),
+    );
+    report.watchlist += fav_results.into_iter().flatten().count();
+    report.watched += movie_results.into_iter().flatten().count();
+
+    let mut to_mark_episodes: Vec<String> = Vec::new();
+    for (library, episodes) in show_indices {
+        let by_se: HashMap<(i32, i32), (String, bool)> = library
+            .into_iter()
+            .map(|(id, s, e, played)| ((s, e), (id, played)))
+            .collect();
+        for (season, episode) in episodes {
+            if let Some((id, played)) = by_se.get(&(season, episode)) {
+                if *played {
+                    report.episodes += 1;
+                } else {
+                    to_mark_episodes.push(id.clone());
+                }
+            }
+        }
+    }
+    let ep_results = futures_util::future::join_all(to_mark_episodes.into_iter().map(|id| {
+        let gate = std::sync::Arc::clone(&gate);
+        async move {
+            let _permit = gate.acquire().await.ok()?;
+            jellyfin.set_played(&id, true).await.ok().map(|_| ())
+        }
+    }))
+    .await;
+    report.episodes += ep_results.into_iter().flatten().count();
 
     // Read, merge and write with no await in between, like every other library write.
     let (list, skipped) = online.replay(crate::addons::load_library(&app, &uid));

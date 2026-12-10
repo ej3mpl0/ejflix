@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import type { Movie, RecommendationRow } from "../lib/types";
 import { api } from "../lib/api";
 import { useI18n } from "../lib/locale-context";
 import type { MessageKey } from "../lib/i18n";
 import { useCustomLists } from "../lib/lists-context";
-import { useCalendar } from "../lib/calendar";
+import { useCalendar, type CalendarEntry } from "../lib/calendar";
 import { PosterRow } from "./PosterRow";
 
 /** Home rows of the profile's own things: custom lists, new episodes, recommendations. */
@@ -40,21 +40,30 @@ export function CustomListRows({ hasServer, onOpen, onPlay }: PersonalProps) {
 }
 
 /** Episodes of followed series aired since the calendar was last opened. */
-export function NewEpisodesRow({ userId, hasServer, onOpen, onPlay }: PersonalProps) {
+export const NewEpisodesRow = memo(function NewEpisodesRow({
+  userId,
+  hasServer,
+  fresh: freshProp,
+  onOpen,
+  onPlay,
+}: PersonalProps & { fresh?: CalendarEntry[] }) {
   const { t } = useI18n();
-  const { fresh } = useCalendar(hasServer, userId);
-  if (!fresh.length) return null;
+  // When Home already ran useCalendar for the header badge, reuse its result directly.
+  const fetched = useCalendar(hasServer, userId, !freshProp);
+  const fresh = freshProp ?? fetched.fresh;
+  const items = useMemo(() => fresh.map((entry) => entry.episode), [fresh]);
+  if (!items.length) return null;
   return (
     <PosterRow
       title={t("newEpisodes")}
       caption={t("newEpisodesCaption")}
-      items={fresh.map((entry) => entry.episode)}
+      items={items}
       variant="new"
       onOpen={onOpen}
       onPlay={onPlay}
     />
   );
-}
+});
 
 /** Title and reason of a Jellyfin recommendation row, by what it grew from. */
 const REASONS: Record<string, { title: MessageKey; caption: MessageKey }> = {

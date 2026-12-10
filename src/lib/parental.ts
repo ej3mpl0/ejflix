@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { api } from "./api";
 import type { MessageKey } from "./i18n";
 import type { ParentalLevel, ParentalStatus } from "./types";
@@ -49,24 +49,43 @@ export function parentalErrorKey(err: unknown): MessageKey | null {
   }
 }
 
+let sharedStatus: ParentalStatus | null = null;
+let sharedInit = false;
+const listeners = new Set<() => void>();
+
+function notify() {
+  for (const fn of listeners) fn();
+}
+
+function ensureSubscribed() {
+  if (sharedInit) return;
+  sharedInit = true;
+  api
+    .parentalStatus()
+    .then((next) => {
+      sharedStatus = next;
+      notify();
+    })
+    .catch(() => undefined);
+  void api.onParentalChanged((next) => {
+    sharedStatus = next;
+    notify();
+  });
+}
+
+function subscribe(listener: () => void) {
+  ensureSubscribed();
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getSnapshot(): ParentalStatus | null {
+  return sharedStatus;
+}
+
 /** Restriction of the open profile, kept current when Settings changes it. */
 export function useParental(): ParentalStatus | null {
-  const [status, setStatus] = useState<ParentalStatus | null>(null);
-  useEffect(() => {
-    let alive = true;
-    api
-      .parentalStatus()
-      .then((next) => {
-        if (alive) setStatus(next);
-      })
-      .catch(() => undefined);
-    const unlisten = api.onParentalChanged((next) => {
-      if (alive) setStatus(next);
-    });
-    return () => {
-      alive = false;
-      void unlisten.then((fn) => fn());
-    };
-  }, []);
-  return status;
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

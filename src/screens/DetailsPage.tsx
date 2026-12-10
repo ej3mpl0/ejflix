@@ -85,6 +85,7 @@ export function DetailsPage({
   const [listError, setListError] = useState("");
   const [reload, setReload] = useState(0);
   const root = useRef<HTMLDivElement>(null);
+  const parallax = useRef<HTMLDivElement>(null);
   const loadedSeason = useRef<string | null>(null);
   const isSeries = route.kind === "Series";
   const tint = useDominantColor(detail?.backdropUrl);
@@ -238,7 +239,10 @@ export function DetailsPage({
         className="absolute inset-0 overflow-y-auto"
         onScroll={(e) => {
           const y = e.currentTarget.scrollTop;
-          root.current?.style.setProperty("--scroll-y", String(y));
+          if (parallax.current) {
+            const clamped = Math.min(y, 900);
+            parallax.current.style.transform = clamped > 0 ? `translate3d(0, ${clamped * 0.5}px, 0)` : "";
+          }
           onScrolled?.(y > 24);
         }}
       >
@@ -258,10 +262,7 @@ export function DetailsPage({
           <>
             {/* Grows with its content instead of clipping it on a short window. */}
             <section className="relative flex min-h-[max(72vh,520px)] w-full items-end overflow-hidden">
-              <div
-                className="absolute inset-0 will-change-transform"
-                style={{ transform: "translateY(calc(var(--scroll-y, 0) * 0.5px))" }}
-              >
+              <div ref={parallax} className="absolute inset-0 will-change-transform">
                 {movie.backdropUrl ? (
                   <img
                     src={movie.backdropUrl}

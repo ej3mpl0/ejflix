@@ -1,0 +1,141 @@
+## Cross-compiles a playback-only, stripped x86_64 mpv.exe for ejFlix on Windows
+## using shinchiro/mpv-winbuild-cmake with the slim overrides in scripts/mpv-slim/.
+##
+## Run manually from the Actions tab. With `publish: true` it uploads
+## `mpv-slim-x86_64.7z` and its SHA-256 to the `mpv-slim` GitHub release so
+## `.github/workflows/release.yml` and `scripts/prepare-mpv.ps1 -Slim` can pin it.
+
+name: Build slim mpv
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish mpv-slim-x86_64.7z to the mpv-slim GitHub release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Cross-compile slim mpv.exe (x86_64)
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/archlinux/archlinux:base-devel
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed \
+            git ninja cmake meson yasm nasm ragel gperf unzip 7zip curl \
+            python-mako python-jsonschema pkgconf mimalloc
+
+      - uses: actions/checkout@v4
+
+      - name: Checkout shinchiro/mpv-winbuild-cmake
+        uses: actions/checkout@v4
+        with:
+          repository: shinchiro/mpv-winbuild-cmake
+          path: mpv-winbuild-cmake
+          fetch-depth: 1
+
+      - name: Apply ejFlix slim overrides
+        run: |
+          cp scripts/mpv-slim/libass.cmake     mpv-winbuild-cmake/packages/libass.cmake
+          cp scripts/mpv-slim/libplacebo.cmake mpv-winbuild-cmake/packages/libplacebo.cmake
+          cp scripts/mpv-slim/ffmpeg.cmake     mpv-winbuild-cmake/packages/ffmpeg.cmake
+          cp scripts/mpv-slim/mpv.cmake        mpv-winbuild-cmake/packages/mpv.cmake
+
+      - name: Restore GCC cross-toolchain cache
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: mpv-winbuild-cmake/build64/install
+          key: mpv-slim-gcc-x86_64-${{ hashFiles('mpv-winbuild-cmake/toolchain/**') }}
+          restore-keys: mpv-slim-gcc-x86_64-
+
+      - name: Configure CMake build
+        run: |
+          cmake -DTARGET_ARCH=x86_64-w64-mingw32 \
+            -DGCC_ARCH=x86-64 \
+            -DCOMPILER_TOOLCHAIN=gcc \
+            -DSINGLE_SOURCE_LOCATION="$PWD/mpv-sources" \
+            -G Ninja -B mpv-winbuild-cmake/build64 -S mpv-winbuild-cmake
+
+      - name: Build GCC cross-toolchain
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        run: ninja -C mpv-winbuild-cmake/build64 gcc
+
+      - name: Build slim mpv.exe
+        run: ninja -C mpv-winbuild-cmake/build64 mpv
+
+      - name: Package and hash mpv-slim-x86_64.7z
+        run: |
+          mkdir -p out
+          cp mpv-winbuild-cmake/build64/mpv-slim/mpv.exe out/mpv.exe
+          ls -lh out/mpv.exe
+          (cd out && 7z a -t7z -m0=lzma2 -mx=9 -ms=on mpv-slim-x86_64.7z mpv.exe && sha256sum mpv.exe mpv-slim-x86_64.7z > SHA256SUMS.txt)
+          cat out/SHA256SUMS.txt
+          ls -lh out/mpv-slim-x86_64.7z
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mpv-slim-x86_64
+          path: |
+            out/mpv-slim-x86_64.7z
+            out/SHA256SUMS.txt
+
+  verify:
+    name: Smoke-test slim mpv.exe on Windows
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: mpv-slim-x86_64
+          path: out
+
+      - name: Unpack and verify features
+        shell: pwsh
+        run: |
+          7z x out/mpv-slim-x86_64.7z -ounpacked mpv.exe
+          $exe = "unpacked\mpv.exe"
+          $mb = [math]::Round((Get-Item $exe).Length / 1MB, 2)
+          $archiveMb = [math]::Round((Get-Item out/mpv-slim-x86_64.7z).Length / 1MB, 2)
+          Write-Host "mpv.exe: $mb MB | mpv-slim-x86_64.7z: $archiveMb MB"
+          $log = Join-Path $env:TEMP "mpv-smoke.log"
+          # Run with ejFlix's exact options against a dummy input so mpv logs enabled features.
+          Start-Process -FilePath $exe -ArgumentList `
+            "--no-config", "--load-scripts=no", "--vo=gpu", "--hwdec=d3d11va", `
+            "--target-colorspace-hint=yes", "--hdr-compute-peak=yes", `
+            "--ao=wasapi", "--af=lavfi=[dynaudnorm=f=75:g=25:p=0.55]", `
+            "--log-file=$log", "--msg-level=all=v", "--idle=no" -Wait -NoNewWindow
+          if (-not (Test-Path $log)) { throw "mpv did not produce a startup log" }
+          $text = Get-Content $log -Raw
+          foreach ($feature in @("d3d11", "d3d-hwaccel", "wasapi", "libass", "libplacebo", "shaderc", "spirv-cross")) {
+            if ($text -notmatch "\b$([regex]::Escape($feature))\b") {
+              throw "Required mpv feature missing: $feature"
+            }
+          }
+          Write-Host "All required ejFlix mpv features verified."
+          Get-Content out/SHA256SUMS.txt
+
+      - name: Publish to mpv-slim release
+        if: ${{ inputs.publish }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "mpv-slim"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "Slim mpv.exe (Windows x86_64)" --notes "Playback-only mpv.exe built by .github/workflows/build-mpv.yml for ejFlix."
+          }
+          gh release upload $tag out/mpv-slim-x86_64.7z out/SHA256SUMS.txt --clobber

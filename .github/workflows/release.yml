@@ -12,17 +12,27 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      mpv_url:
+        description: "Optional custom mpv .7z URL (e.g. from the mpv-slim release)"
+        required: false
+        type: string
+      mpv_sha256:
+        description: "SHA-256 of mpv_url (required when mpv_url is set)"
+        required: false
+        type: string
 
 permissions:
   contents: write
 
 env:
-  # mpv is not in this repository (the executable is 118 MB), so it is fetched here.
-  # Pinned to one build and checked against its hash: what ships has to be the binary
-  # this line names and nothing else. The plain x86_64 build, not -v3, because -v3
-  # needs AVX2 and would not start on older processors. shinchiro keeps only its last
-  # 30 daily builds: when "Fetch mpv" gets a 404, move these three lines to a current
-  # one (`gh release view <date> -R shinchiro/mpv-winbuild-cmake` shows its sha256).
+  # mpv is not in this repository, so it is fetched here and verified against its hash.
+  # To switch releases to the smaller playback-only build produced by build-mpv.yml, set
+  # MPV_URL to the `mpv-slim` release asset and MPV_SHA256 to its SHA-256.
+  # Otherwise it falls back to the pinned plain x86_64 shinchiro build (not -v3, which
+  # needs AVX2 and would not start on older processors). shinchiro keeps only its last
+  # 30 daily builds: when "Fetch mpv" gets a 404, update these lines.
+  MPV_URL: ""
   MPV_RELEASE: "20261021"
   MPV_ASSET: "mpv-x86_64-20261021-git-e471496c56.7z"
   MPV_SHA256: "4a355f3e89c83fabc730d33fb4e759dfec747806ed2287b61a90d1681b83e8d3"
@@ -40,18 +50,24 @@ jobs:
 
       - name: Fetch mpv
         shell: pwsh
+        env:
+          INPUT_MPV_URL: ${{ inputs.mpv_url }}
+          INPUT_MPV_SHA256: ${{ inputs.mpv_sha256 }}
         run: |
-          $url = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$env:MPV_RELEASE/$env:MPV_ASSET"
+          $url = if ($env:INPUT_MPV_URL) { $env:INPUT_MPV_URL } elseif ($env:MPV_URL) { $env:MPV_URL } else { "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$env:MPV_RELEASE/$env:MPV_ASSET" }
+          $expected = if ($env:INPUT_MPV_URL) { $env:INPUT_MPV_SHA256 } else { $env:MPV_SHA256 }
+          if (-not $expected) { throw "MPV_SHA256 must be set when using a custom mpv_url" }
           Write-Host "Downloading $url"
           Invoke-WebRequest -Uri $url -OutFile mpv.7z
           $hash = (Get-FileHash mpv.7z -Algorithm SHA256).Hash.ToLower()
-          if ($hash -ne $env:MPV_SHA256) {
-            throw "mpv checksum mismatch: expected $env:MPV_SHA256, got $hash"
+          if ($hash -ne $expected.ToLower()) {
+            throw "mpv checksum mismatch: expected $expected, got $hash"
           }
           7z x mpv.7z -ompv-unpacked mpv.exe
           Move-Item mpv-unpacked\mpv.exe src-tauri\resources\mpv.exe -Force
           Remove-Item mpv.7z, mpv-unpacked -Recurse -Force
-          & src-tauri\resources\mpv.exe --version | Select-Object -First 1
+          $mb = [math]::Round((Get-Item src-tauri\resources\mpv.exe).Length / 1MB, 2)
+          Write-Host "Bundled mpv.exe ($mb MB)"
 
       - run: npm ci
 

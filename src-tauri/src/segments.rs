@@ -133,10 +133,11 @@ impl SegmentsCache {
                 Some(value) => value,
                 None => {
                     let value = jf.series_imdb_id(series_id).await;
-                    self.series_imdb
-                        .write()
-                        .await
-                        .insert(series_id.to_string(), value.clone());
+                    let mut map = self.series_imdb.write().await;
+                    if map.len() >= MAX_CACHED_ITEMS {
+                        map.clear();
+                    }
+                    map.insert(series_id.to_string(), value.clone());
                     value
                 }
             }

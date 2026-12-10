@@ -26,6 +26,7 @@ import { LiveSpotlight } from "../components/LiveSpotlight";
 import { EpgGuide } from "../components/EpgGuide";
 import { SegmentedControl } from "../components/settings/SegmentedControl";
 import { Pill } from "../components/Pill";
+import { VirtualGrid } from "../components/VirtualGrid";
 
 const PAGE = 120;
 
@@ -74,6 +75,7 @@ export function LiveTv({
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<Channel[]>([]);
+  const [visibleRange, setVisibleRange] = useState<{ start: number; end: number }>({ start: 0, end: 48 });
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -158,14 +160,37 @@ export function LiveTv({
     if (!groups.some((g) => g.name === selection.name && g.sourceId === selection.sourceId)) setSelection({ type: "all" });
   }, [groups, selection]);
 
-  // Programme guide for the channels on screen, refreshed every minute.
-  const epg = useEpgNow(items);
-
   const spotlight = items.find((c) => c.id === spotlightId) ?? items[0] ?? null;
 
-  const play = (channel: Channel) => {
-    onPlay(channelToMovie(channel, names.get(channel.sourceId) ?? ""));
-  };
+  const handleVisibleRange = useCallback((start: number, end: number) => {
+    setVisibleRange((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+  }, []);
+
+  // Only query "now playing" EPG for the visible channel tiles (plus the spotlight),
+  // instead of all loaded pages. In guide layout EpgGuide loads full schedules lazily.
+  const epgTargets = useMemo(() => {
+    if (layout === "guide") return spotlight ? [spotlight] : [];
+    const slice = items.slice(visibleRange.start, visibleRange.end);
+    if (spotlight && !slice.some((c) => c.id === spotlight.id)) return [spotlight, ...slice];
+    return slice;
+  }, [layout, items, visibleRange.start, visibleRange.end, spotlight]);
+  const epg = useEpgNow(epgTargets);
+
+  const namesRef = useRef(names);
+  namesRef.current = names;
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const onToastRef = useRef(onToast);
+  onToastRef.current = onToast;
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  const play = useCallback(
+    (channel: Channel) => {
+      onPlay(channelToMovie(channel, namesRef.current.get(channel.sourceId) ?? ""));
+    },
+    [onPlay],
+  );
 
   // ---- reminders (per profile, announced by Rust a minute before the start) ----
 
@@ -215,33 +240,39 @@ export function LiveTv({
   // ---- multi-view: 2–4 channels picked here, composed by mpv ----
 
   const [mosaic, setMosaic] = useState<Channel[]>([]);
-  const toggleMosaic = (channel: Channel) => {
-    if (mosaic.some((c) => c.id === channel.id)) {
-      setMosaic(mosaic.filter((c) => c.id !== channel.id));
-    } else if (mosaic.length >= MULTIVIEW_MAX) {
-      onToast?.(t("multiviewFull"));
-    } else {
-      setMosaic([...mosaic, channel]);
-    }
-  };
+  const mosaicIds = useMemo(() => new Set(mosaic.map((c) => c.id)), [mosaic]);
+  const toggleMosaic = useCallback((channel: Channel) => {
+    setMosaic((current) => {
+      if (current.some((c) => c.id === channel.id)) {
+        return current.filter((c) => c.id !== channel.id);
+      }
+      if (current.length >= MULTIVIEW_MAX) {
+        onToastRef.current?.(tRef.current("multiviewFull"));
+        return current;
+      }
+      return [...current, channel];
+    });
+  }, []);
   const watchMosaic = () => {
     if (mosaic.length < 2) return;
     onPlay(multiviewToMovie(mosaic, names.get(mosaic[0].sourceId) ?? ""));
   };
 
-  const favorite = async (channel: Channel, on: boolean) => {
+  const favorite = useCallback((channel: Channel, on: boolean) => {
     setItems((list) => list.map((c) => (c.id === channel.id ? { ...c, favorite: on } : c)));
-    try {
-      await api.iptvFavorite(channel.id, on);
-      if (selection.type === "favorites" && !on) {
-        setItems((list) => list.filter((c) => c.id !== channel.id));
-        setTotal((n) => Math.max(0, n - 1));
-      }
-    } catch (err) {
-      setItems((list) => list.map((c) => (c.id === channel.id ? { ...c, favorite: !on } : c)));
-      onErrorRef.current(errorText(t, err));
-    }
-  };
+    void api.iptvFavorite(channel.id, on).then(
+      () => {
+        if (selectionRef.current.type === "favorites" && !on) {
+          setItems((list) => list.filter((c) => c.id !== channel.id));
+          setTotal((n) => Math.max(0, n - 1));
+        }
+      },
+      (err: unknown) => {
+        setItems((list) => list.map((c) => (c.id === channel.id ? { ...c, favorite: !on } : c)));
+        onErrorRef.current(errorText(tRef.current, err));
+      },
+    );
+  }, []);
 
   const refresh = () => {
     api.iptvRefresh(sourceId || null).catch((err) => onErrorRef.current(errorText(t, err)));
@@ -504,21 +535,29 @@ export function LiveTv({
             </>
           ) : items.length ? (
             <>
-              <div className={grid}>
-                {items.map((channel, i) => (
-                  <div key={channel.id} onMouseEnter={() => setSpotlightId(channel.id)} onFocus={() => setSpotlightId(channel.id)}>
-                  <ChannelCard
-                    key={channel.id}
-                    channel={channel}
-                    epg={epg[channel.id]}
-                    onPlay={play}
-                    onFavorite={(c, on) => void favorite(c, on)}
-                    multiview={{ active: mosaic.some((c) => c.id === channel.id), onToggle: toggleMosaic }}
-                    delay={Math.min(i, 24) * 15}
-                  />
+              <VirtualGrid
+                items={items}
+                getKey={(channel) => channel.id}
+                minItemWidth={200}
+                gapX={16}
+                gapY={16}
+                aspectRatio={16 / 9}
+                extraHeight={72}
+                onVisibleRangeChange={handleVisibleRange}
+                renderItem={(channel, i) => (
+                  <div onMouseEnter={() => setSpotlightId(channel.id)} onFocus={() => setSpotlightId(channel.id)}>
+                    <ChannelCard
+                      channel={channel}
+                      epg={epg[channel.id]}
+                      onPlay={play}
+                      onFavorite={favorite}
+                      inMultiview={mosaicIds.has(channel.id)}
+                      onToggleMultiview={toggleMosaic}
+                      delay={Math.min(i, 24) * 15}
+                    />
                   </div>
-                ))}
-              </div>
+                )}
+              />
               {items.length < total ? (
                 <LoadMoreButton
                   loading={loading || loadingMore}

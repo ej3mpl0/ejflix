@@ -355,11 +355,11 @@ GROUP BY ?p ?nm ?birth ?death ?image ?gender ?place ?placeEn ?desc ?descEn ?wiki
         if !res.status().is_success() {
             return Err(errors::detail("serverStatus", res.status().as_u16()));
         }
-        let value: Value = res.json().await.map_err(|_| errors::code("badReply"))?;
+        let mut value: Value = res.json().await.map_err(|_| errors::code("badReply"))?;
         Ok(value
-            .pointer("/results/bindings")
-            .and_then(Value::as_array)
-            .cloned()
+            .pointer_mut("/results/bindings")
+            .and_then(Value::as_array_mut)
+            .map(std::mem::take)
             .unwrap_or_default())
     }
 }
@@ -502,23 +502,22 @@ fn percent_decode(raw: &str) -> Option<String> {
     String::from_utf8(out).ok().map(|s| s.replace('_', " "))
 }
 
-/// Wikipedia's plain text keeps zero-width spaces where the references were and the
-/// odd space before a comma; paragraphs stay one per line, the whole thing capped.
+/// Wikipedia's plain text keeps zero-width spaces where the references were, the odd
+/// space before a comma and the pronunciation of foreign names; some articles also break
+/// a sentence into lines to list roles. Paragraphs stay one per line, the whole thing capped.
 fn clean_bio(raw: &str) -> Option<String> {
-    let paragraphs: Vec<String> = raw
-        .replace(['\u{200b}', '\u{200e}'], "")
-        .lines()
-        .map(|line| {
-            line.split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .replace(" ,", ",")
-                .replace(" .", ".")
-                .replace("( ", "(")
-                .replace(" )", ")")
-        })
-        .filter(|line| !line.is_empty())
-        .collect();
+    let text = without_pronunciation(&raw.replace(['\u{200b}', '\u{200e}'], ""));
+    let mut paragraphs: Vec<String> = Vec::new();
+    for line in text.lines().map(tidy).filter(|line| !line.is_empty()) {
+        match paragraphs.last_mut() {
+            // A line that stops mid-sentence goes on with the next one.
+            Some(last) if !last.ends_with(['.', '!', '?', '…', '»', '"', '”']) => {
+                last.push(' ');
+                last.push_str(&line);
+            }
+            _ => paragraphs.push(line),
+        }
+    }
     let mut out = String::new();
     for paragraph in paragraphs {
         if !out.is_empty() && out.chars().count() + paragraph.chars().count() > MAX_BIO_CHARS {
@@ -530,6 +529,55 @@ fn clean_bio(raw: &str) -> Option<String> {
         out.push_str(&paragraph);
     }
     (!out.is_empty()).then_some(out)
+}
+
+/// One line with single spaces and no space before punctuation.
+fn tidy(line: &str) -> String {
+    line.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace(" ,", ",")
+        .replace(" .", ".")
+        .replace(" ;", ";")
+        .replace("( ", "(")
+        .replace(" )", ")")
+}
+
+/// `Mikkelsen (Danish: [ˈmæs …] ; born 1965)` -> `Mikkelsen (born 1965)`: the IPA in
+/// brackets goes, and so does the language label it leaves behind.
+fn without_pronunciation(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut depth = 0usize;
+    for c in text.chars() {
+        match c {
+            '[' => depth += 1,
+            ']' if depth > 0 => depth -= 1,
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    let mut out = out.lines().map(tidy).collect::<Vec<_>>().join("\n");
+    // "(Danish:; born 1965)" -> "(born 1965)"
+    while let Some(at) = out.find(":;") {
+        match out[..at].rfind('(') {
+            Some(open) if at - open <= 40 && !out[open..at].contains(')') => {
+                let end = at + 2 + out[at + 2..].len() - out[at + 2..].trim_start().len();
+                out.replace_range(open + 1..end, "");
+            }
+            _ => out.replace_range(at..at + 2, ":"),
+        }
+    }
+    // "(Danish:)" alone -> nothing
+    while let Some(at) = out.find(":)") {
+        match out[..at].rfind('(') {
+            Some(open) if at - open <= 40 => {
+                let start = if out[..open].ends_with(' ') { open - 1 } else { open };
+                out.replace_range(start..at + 2, "");
+            }
+            _ => out.replace_range(at..at + 2, ")"),
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -606,6 +654,20 @@ mod tests {
     fn bios_lose_reference_marks() {
         let bio = clean_bio("Jamie Lee Curtis es una actriz .\u{200b} Ganó un Óscar .\n\nOtro  párrafo ,  más.").unwrap();
         assert_eq!(bio, "Jamie Lee Curtis es una actriz. Ganó un Óscar.\nOtro párrafo, más.");
+    }
+
+    #[test]
+    fn bios_lose_the_pronunciation() {
+        let bio = clean_bio("Mads Dittmann Mikkelsen (Danish: [ˈmæs ditsʰmɛːn ˈme̝kl̩sn̩] ; born 22 November 1965) is a Danish actor.").unwrap();
+        assert_eq!(bio, "Mads Dittmann Mikkelsen (born 22 November 1965) is a Danish actor.");
+        let bio = clean_bio("Jean Reno (French: [ʒɑ̃ ʁəno]) is an actor.").unwrap();
+        assert_eq!(bio, "Jean Reno is an actor.");
+    }
+
+    #[test]
+    fn bios_join_sentences_split_into_lines() {
+        let bio = clean_bio("Saltó a la fama por papeles como\nTonny en Pusher (1996),\nLe Chiffre en Casino Royale y\nHannibal (2013).\nOtro párrafo.").unwrap();
+        assert_eq!(bio, "Saltó a la fama por papeles como Tonny en Pusher (1996), Le Chiffre en Casino Royale y Hannibal (2013).\nOtro párrafo.");
     }
 
     #[test]

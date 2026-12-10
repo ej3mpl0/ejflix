@@ -306,6 +306,10 @@ pub struct Catalog {
     pub server_offset: i64,
     #[serde(skip)]
     index: HashMap<String, usize>,
+    #[serde(skip)]
+    name_norm: Vec<String>,
+    #[serde(skip)]
+    adult: Vec<bool>,
 }
 
 impl Catalog {
@@ -316,11 +320,28 @@ impl Catalog {
             .enumerate()
             .map(|(i, c)| (c.id.clone(), i))
             .collect();
+        self.name_norm = self.channels.iter().map(|c| normalize(&c.name)).collect();
+        self.adult = self.channels.iter().map(is_adult).collect();
         self
     }
 
     fn get(&self, id: &str) -> Option<&Channel> {
         self.index.get(id).map(|&i| &self.channels[i])
+    }
+
+    fn index_of(&self, id: &str) -> Option<usize> {
+        self.index.get(id).copied()
+    }
+
+    fn is_adult_at(&self, i: usize) -> bool {
+        self.adult.get(i).copied().unwrap_or_else(|| is_adult(&self.channels[i]))
+    }
+
+    fn name_norm_matches(&self, i: usize, needle: &str) -> bool {
+        match self.name_norm.get(i) {
+            Some(norm) => norm.contains(needle),
+            None => normalize(&self.channels[i].name).contains(needle),
+        }
     }
 
     fn programmes(&self, channel_id: &str) -> Option<&Vec<Programme>> {
@@ -830,14 +851,17 @@ pub fn remove_source(app: &tauri::AppHandle, user_id: &str, id: &str) -> Result<
     }
     let mut list = list_sources(app, user_id);
     list.retain(|s| s.id != id);
-    save_sources(app, user_id, &list)?;
-    let _ = std::fs::remove_file(cache_file(app, id));
-    let _ = std::fs::remove_file(imported_file(app, id));
     let prefix = format!("{id}:");
     let favs: Vec<String> = favorites(app, user_id).into_iter().filter(|c| !c.starts_with(&prefix)).collect();
-    save_ids(app, &favorites_key(user_id), &favs)?;
     let rec: Vec<String> = recent(app, user_id).into_iter().filter(|c| !c.starts_with(&prefix)).collect();
-    save_ids(app, &recent_key(user_id), &rec)
+    let store = app.store(crate::store_path()).map_err(|e| e.to_string())?;
+    store.set(sources_key(user_id), serde_json::to_value(&list).map_err(|e| e.to_string())?);
+    store.set(favorites_key(user_id), serde_json::to_value(&favs).map_err(|e| e.to_string())?);
+    store.set(recent_key(user_id), serde_json::to_value(&rec).map_err(|e| e.to_string())?);
+    crate::save_store(&store)?;
+    let _ = std::fs::remove_file(cache_file(app, id));
+    let _ = std::fs::remove_file(imported_file(app, id));
+    Ok(())
 }
 
 fn default_name(source: &IptvSource) -> String {
@@ -1185,7 +1209,8 @@ impl IptvState {
         if res.content_length().unwrap_or(0) as usize > max {
             return Err(crate::errors::code("responseTooLarge"));
         }
-        let mut out = Vec::new();
+        let initial_cap = res.content_length().unwrap_or(0).min(max as u64) as usize;
+        let mut out = Vec::with_capacity(initial_cap);
         while let Some(chunk) = res.chunk().await.map_err(|e| crate::errors::detail("downloadInterrupted", short_error(&e)))? {
             out.extend_from_slice(&chunk);
             if out.len() > max {
@@ -1197,12 +1222,17 @@ impl IptvState {
 
     async fn fetch_text(&self, url: &str, user_agent: Option<&str>, max: usize) -> Result<String, String> {
         let bytes = self.fetch(url, user_agent, max).await?;
-        let bytes = if crate::inflate::is_gzip(&bytes) {
-            crate::inflate::gunzip(&bytes, max)?
-        } else {
-            bytes
-        };
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
+        tokio::task::spawn_blocking(move || -> Result<String, String> {
+            let bytes = if crate::inflate::is_gzip(&bytes) {
+                crate::inflate::gunzip(&bytes, max)?
+            } else {
+                bytes
+            };
+            Ok(String::from_utf8(bytes)
+                .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()))
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     async fn xtream_json(&self, source: &IptvSource, action: Option<&str>) -> Result<Value, String> {
@@ -1237,7 +1267,12 @@ impl IptvState {
             }
             let mut catalog = entry.catalog.clone();
             if catalog.is_none() {
-                if let Some(cached) = read_cache(app, &source.id) {
+                let path = cache_file(app, &source.id);
+                if let Some(cached) = tokio::task::spawn_blocking(move || read_cache_path(&path))
+                    .await
+                    .ok()
+                    .flatten()
+                {
                     let cached = Arc::new(cached);
                     self.entries
                         .write()
@@ -1273,20 +1308,29 @@ impl IptvState {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             let result = state.build(&app, &source, epg).await;
-            {
+            let to_cache = {
                 let mut entries = state.entries.write().await;
                 let entry = entries.entry(source.id.clone()).or_default();
                 entry.loading = false;
                 match result {
                     Ok(catalog) => {
-                        write_cache(&app, &source.id, &catalog);
-                        entry.catalog = Some(Arc::new(catalog));
+                        let catalog = Arc::new(catalog);
+                        entry.catalog = Some(Arc::clone(&catalog));
                         entry.error = None;
+                        Some(catalog)
                     }
-                    Err(err) => entry.error = Some(err),
+                    Err(err) => {
+                        entry.error = Some(err);
+                        None
+                    }
                 }
-            }
+            };
             let _ = app.emit(CHANGED_EVENT, ());
+            if let Some(catalog) = to_cache {
+                let dir = cache_dir(&app);
+                let path = cache_file(&app, &source.id);
+                let _ = tokio::task::spawn_blocking(move || write_cache_path(&dir, &path, &catalog)).await;
+            }
         });
     }
 
@@ -1296,7 +1340,10 @@ impl IptvState {
         match source.kind {
             SourceKind::M3uUrl => {
                 let text = self.fetch_text(&source.url, source.user_agent(), MAX_PLAYLIST_BYTES).await?;
-                let parsed = parse_m3u(&text, &source.id);
+                let source_id = source.id.clone();
+                let parsed = tokio::task::spawn_blocking(move || parse_m3u(&text, &source_id))
+                    .await
+                    .map_err(|e| e.to_string())?;
                 catalog.channels = parsed.channels;
                 header_epg = parsed.epg_url;
             }
@@ -1306,12 +1353,17 @@ impl IptvState {
                 } else {
                     PathBuf::from(&source.path)
                 };
-                let bytes = std::fs::read(&path).map_err(|_| crate::errors::code("m3uUnreadable"))?;
-                if bytes.len() > MAX_PLAYLIST_BYTES {
-                    return Err(crate::errors::code("fileTooLarge"));
-                }
-                let text = String::from_utf8_lossy(&bytes);
-                let parsed = parse_m3u(&text, &source.id);
+                let source_id = source.id.clone();
+                let parsed = tokio::task::spawn_blocking(move || -> Result<ParsedPlaylist, String> {
+                    let bytes = std::fs::read(&path).map_err(|_| crate::errors::code("m3uUnreadable"))?;
+                    if bytes.len() > MAX_PLAYLIST_BYTES {
+                        return Err(crate::errors::code("fileTooLarge"));
+                    }
+                    let text = String::from_utf8_lossy(&bytes);
+                    Ok(parse_m3u(&text, &source_id))
+                })
+                .await
+                .map_err(|e| e.to_string())??;
                 catalog.channels = parsed.channels;
                 header_epg = parsed.epg_url;
             }
@@ -1319,23 +1371,42 @@ impl IptvState {
                 let auth = self.xtream_json(source, None).await?;
                 catalog.account = Some(parse_account(&auth)?);
                 catalog.server_offset = server_offset(&auth);
-                let categories = self.xtream_json(source, Some("get_live_categories")).await.unwrap_or(Value::Null);
-                let streams = self.xtream_json(source, Some("get_live_streams")).await?;
-                catalog.channels = xtream_channels(&source.id, &categories, &streams, "live");
-                if source.include_vod {
-                    let vod_categories = self.xtream_json(source, Some("get_vod_categories")).await.unwrap_or(Value::Null);
-                    if let Ok(vod) = self.xtream_json(source, Some("get_vod_streams")).await {
-                        let mut movies = xtream_channels(&source.id, &vod_categories, &vod, "movie");
-                        catalog.channels.append(&mut movies);
+                let include_vod = source.include_vod;
+                let (categories, streams, vod_pair) = tokio::join!(
+                    self.xtream_json(source, Some("get_live_categories")),
+                    self.xtream_json(source, Some("get_live_streams")),
+                    async {
+                        if include_vod {
+                            let (cats, vods) = tokio::join!(
+                                self.xtream_json(source, Some("get_vod_categories")),
+                                self.xtream_json(source, Some("get_vod_streams")),
+                            );
+                            Some((cats.unwrap_or(Value::Null), vods))
+                        } else {
+                            None
+                        }
                     }
-                }
+                );
+                let categories = categories.unwrap_or(Value::Null);
+                let streams = streams?;
+                let source_id = source.id.clone();
+                catalog.channels = tokio::task::spawn_blocking(move || {
+                    let mut channels = xtream_channels(&source_id, &categories, &streams, "live");
+                    if let Some((vod_categories, Ok(vod))) = vod_pair {
+                        let mut movies = xtream_channels(&source_id, &vod_categories, &vod, "movie");
+                        channels.append(&mut movies);
+                    }
+                    channels
+                })
+                .await
+                .map_err(|e| e.to_string())?;
             }
         }
         if catalog.channels.is_empty() {
             return Err(crate::errors::code("noChannels"));
         }
         catalog.channels.truncate(MAX_CHANNELS);
-        if epg {
+        let epg_text = if epg {
             let epg_url = if !source.epg_url.is_empty() {
                 Some(source.epg_url.clone())
             } else if source.kind == SourceKind::Xtream {
@@ -1355,16 +1426,28 @@ impl IptvState {
                     url.clone()
                 });
                 match self.fetch_text(&url, source.user_agent(), MAX_EPG_BYTES).await {
-                    Ok(text) => {
-                        let now = crate::addons::now_ms() / 1000;
-                        attach_guide(&mut catalog, &text, now);
+                    Ok(text) => Some(text),
+                    Err(err) => {
+                        catalog.epg_error = Some(err);
+                        None
                     }
-                    Err(err) => catalog.epg_error = Some(err),
                 }
+            } else {
+                None
             }
-        }
-        catalog.updated_ms = crate::addons::now_ms();
-        Ok(catalog.finish())
+        } else {
+            None
+        };
+        let now_ms = crate::addons::now_ms();
+        catalog.updated_ms = now_ms;
+        tokio::task::spawn_blocking(move || {
+            if let Some(text) = epg_text {
+                attach_guide(&mut catalog, &text, now_ms / 1000);
+            }
+            catalog.finish()
+        })
+        .await
+        .map_err(|e| e.to_string())
     }
 
     pub async fn forget(&self, app: &tauri::AppHandle, source_id: &str) {
@@ -1423,17 +1506,17 @@ impl IptvState {
     pub async fn groups(&self, sources: &[IptvSource], source_id: Option<&str>) -> Vec<GroupInfo> {
         let entries = self.entries.read().await;
         let mut out: Vec<GroupInfo> = Vec::new();
-        let mut index: HashMap<(String, String), usize> = HashMap::new();
+        let mut index: HashMap<(&str, &str), usize> = HashMap::new();
         let hide_adult = crate::parental::hides_adult();
         for source in sources.iter().filter(|s| s.enabled && source_id.map(|id| id == s.id).unwrap_or(true)) {
-            let Some(catalog) = entries.get(&source.id).and_then(|e| e.catalog.clone()) else {
+            let Some(catalog) = entries.get(&source.id).and_then(|e| e.catalog.as_deref()) else {
                 continue;
             };
-            for channel in &catalog.channels {
-                if hide_adult && is_adult(channel) {
+            for (ci, channel) in catalog.channels.iter().enumerate() {
+                if hide_adult && catalog.is_adult_at(ci) {
                     continue;
                 }
-                let key = (source.id.clone(), channel.group.clone());
+                let key = (source.id.as_str(), channel.group.as_str());
                 match index.get(&key) {
                     Some(&i) => {
                         out[i].count += 1;
@@ -1473,12 +1556,15 @@ impl IptvState {
         let number = query.search.as_deref().and_then(|s| s.trim().parse::<u32>().ok());
         let enabled: HashMap<&str, &IptvSource> = sources.iter().filter(|s| s.enabled).map(|s| (s.id.as_str(), s)).collect();
         let hide_adult = crate::parental::hides_adult();
-        let matches = |channel: &Channel| -> bool {
-            if hide_adult && is_adult(channel) {
+        let matches = |catalog: &Catalog, idx: usize| -> bool {
+            if hide_adult && catalog.is_adult_at(idx) {
                 return false;
             }
             match &search {
-                Some(needle) => normalize(&channel.name).contains(needle.as_str()) || number.is_some_and(|n| channel.number == Some(n)),
+                Some(needle) => {
+                    catalog.name_norm_matches(idx, needle.as_str())
+                        || number.is_some_and(|n| catalog.channels[idx].number == Some(n))
+                }
                 None => true,
             }
         };
@@ -1495,7 +1581,10 @@ impl IptvState {
             epg: catalog.channel_epg.contains_key(&channel.id),
             catchup_days: channel.catchup_window(),
         };
-        let mut items: Vec<ChannelView> = Vec::new();
+        let limit = if query.limit == 0 { 200 } else { query.limit.min(2000) };
+        let offset = query.offset;
+        let mut page: Vec<ChannelView> = Vec::with_capacity(limit.min(256));
+        let mut total: usize = 0;
         if query.favorites || query.recent {
             let ids = if query.favorites { favorites } else { recent };
             for id in ids {
@@ -1503,35 +1592,38 @@ impl IptvState {
                 if !enabled.contains_key(source_id) || query.source_id.as_deref().is_some_and(|s| s != source_id) {
                     continue;
                 }
-                let Some(catalog) = entries.get(source_id).and_then(|e| e.catalog.clone()) else {
+                let Some(catalog) = entries.get(source_id).and_then(|e| e.catalog.as_deref()) else {
                     continue;
                 };
-                if let Some(channel) = catalog.get(id) {
-                    if matches(channel) {
-                        items.push(view(channel, &catalog));
+                if let Some(idx) = catalog.index_of(id) {
+                    if matches(catalog, idx) {
+                        if total >= offset && page.len() < limit {
+                            page.push(view(&catalog.channels[idx], catalog));
+                        }
+                        total += 1;
                     }
                 }
             }
         } else {
             for source in sources.iter().filter(|s| s.enabled && query.source_id.as_deref().map(|id| id == s.id).unwrap_or(true)) {
-                let Some(catalog) = entries.get(&source.id).and_then(|e| e.catalog.clone()) else {
+                let Some(catalog) = entries.get(&source.id).and_then(|e| e.catalog.as_deref()) else {
                     continue;
                 };
-                for channel in &catalog.channels {
+                for (idx, channel) in catalog.channels.iter().enumerate() {
                     if let Some(group) = &query.group {
                         if &channel.group != group {
                             continue;
                         }
                     }
-                    if matches(channel) {
-                        items.push(view(channel, &catalog));
+                    if matches(catalog, idx) {
+                        if total >= offset && page.len() < limit {
+                            page.push(view(channel, catalog));
+                        }
+                        total += 1;
                     }
                 }
             }
         }
-        let total = items.len();
-        let limit = if query.limit == 0 { 200 } else { query.limit.min(2000) };
-        let page: Vec<ChannelView> = items.into_iter().skip(query.offset).take(limit).collect();
         ChannelPage { items: page, total }
     }
 
@@ -1613,22 +1705,29 @@ fn short_error(err: &reqwest::Error) -> String {
     text.split(':').last().unwrap_or(&text).trim().to_string()
 }
 
-fn read_cache(app: &tauri::AppHandle, source_id: &str) -> Option<Catalog> {
-    let bytes = std::fs::read(cache_file(app, source_id)).ok()?;
-    let catalog: Catalog = serde_json::from_slice(&bytes).ok()?;
+fn read_cache_path(path: &std::path::Path) -> Option<Catalog> {
+    let file = std::fs::File::open(path).ok()?;
+    let reader = std::io::BufReader::with_capacity(64 * 1024, file);
+    let catalog: Catalog = serde_json::from_reader(reader).ok()?;
     Some(catalog.finish())
 }
 
-fn write_cache(app: &tauri::AppHandle, source_id: &str, catalog: &Catalog) {
-    if std::fs::create_dir_all(cache_dir(app)).is_err() {
+fn write_cache_path(dir: &std::path::Path, path: &std::path::Path, catalog: &Catalog) {
+    use std::io::Write;
+    if std::fs::create_dir_all(dir).is_err() {
         return;
     }
-    if let Ok(bytes) = serde_json::to_vec(catalog) {
-        let path = cache_file(app, source_id);
-        let tmp = path.with_extension("json.part");
-        if std::fs::write(&tmp, bytes).is_ok() {
-            let _ = std::fs::rename(&tmp, &path);
-        }
+    let tmp = path.with_extension("json.part");
+    let Ok(file) = std::fs::File::create(&tmp) else {
+        return;
+    };
+    let mut writer = std::io::BufWriter::with_capacity(64 * 1024, file);
+    if serde_json::to_writer(&mut writer, catalog).is_ok() && writer.flush().is_ok() {
+        drop(writer);
+        let _ = std::fs::rename(&tmp, path);
+    } else {
+        drop(writer);
+        let _ = std::fs::remove_file(&tmp);
     }
 }
 
@@ -1738,12 +1837,22 @@ pub struct ParsedPlaylist {
     pub epg_url: Option<String>,
 }
 
+fn contains_ascii_icase(haystack: &str, needle_lower: &[u8]) -> bool {
+    let h = haystack.as_bytes();
+    if h.len() < needle_lower.len() {
+        return false;
+    }
+    h.windows(needle_lower.len())
+        .any(|w| w.iter().zip(needle_lower).all(|(a, b)| a.to_ascii_lowercase() == *b))
+}
+
 /// Parses an extended M3U playlist. Tolerant: attributes may be unquoted, `#EXTGRP`,
 /// `#EXTVLCOPT` and comment lines are understood, anything else is skipped.
 pub fn parse_m3u(text: &str, source_id: &str) -> ParsedPlaylist {
     let mut channels: Vec<Channel> = Vec::new();
     let mut epg_url = None;
-    let mut pending: Option<(HashMap<String, String>, String)> = None;
+    let mut attrs: HashMap<String, String> = HashMap::new();
+    let mut pending_title: Option<String> = None;
     let mut group_line: Option<String> = None;
     let mut user_agent: Option<String> = None;
     let mut referrer: Option<String> = None;
@@ -1754,17 +1863,18 @@ pub fn parse_m3u(text: &str, source_id: &str) -> ParsedPlaylist {
             continue;
         }
         if let Some(rest) = line.strip_prefix("#EXTM3U") {
-            let (attrs, _) = parse_extinf(rest);
-            epg_url = attrs
+            let mut hdr_attrs = HashMap::new();
+            parse_extinf_into(rest, &mut hdr_attrs);
+            epg_url = hdr_attrs
                 .get("url-tvg")
-                .or_else(|| attrs.get("x-tvg-url"))
+                .or_else(|| hdr_attrs.get("x-tvg-url"))
                 .and_then(|v| v.split(',').next())
                 .map(|v| v.trim().to_string())
                 .filter(|v| v.starts_with("http"));
             continue;
         }
         if let Some(rest) = line.strip_prefix("#EXTINF:") {
-            pending = Some(parse_extinf(rest));
+            pending_title = Some(parse_extinf_into(rest, &mut attrs));
             group_line = None;
             user_agent = None;
             referrer = None;
@@ -1776,10 +1886,11 @@ pub fn parse_m3u(text: &str, source_id: &str) -> ParsedPlaylist {
         }
         if let Some(rest) = line.strip_prefix("#EXTVLCOPT:") {
             if let Some((key, value)) = rest.split_once('=') {
-                match key.trim().to_ascii_lowercase().as_str() {
-                    "http-user-agent" => user_agent = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
-                    "http-referrer" => referrer = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
-                    _ => {}
+                let k = key.trim();
+                if k.eq_ignore_ascii_case("http-user-agent") {
+                    user_agent = Some(value.trim().to_string()).filter(|v| !v.is_empty());
+                } else if k.eq_ignore_ascii_case("http-referrer") {
+                    referrer = Some(value.trim().to_string()).filter(|v| !v.is_empty());
                 }
             }
             continue;
@@ -1788,36 +1899,39 @@ pub fn parse_m3u(text: &str, source_id: &str) -> ParsedPlaylist {
             continue;
         }
         // A URL line closes the pending entry.
-        let Some((attrs, title)) = pending.take() else {
+        let Some(title) = pending_title.take() else {
             continue;
         };
         if !(line.starts_with("http://") || line.starts_with("https://")) {
             continue;
         }
         let name = if title.is_empty() {
-            attrs.get("tvg-name").cloned().unwrap_or_default()
+            attrs.get("tvg-name").map(String::as_str).unwrap_or("")
         } else {
-            title
+            title.as_str()
         };
-        let name = clean_name(&name);
+        let name = clean_name(name);
         if name.is_empty() {
             continue;
         }
-        let tvg_id = attrs.get("tvg-id").cloned().unwrap_or_default().trim().to_string();
+        let tvg_id = attrs.get("tvg-id").map(|s| s.trim().to_string()).unwrap_or_default();
         // Some lists (iptv-org) put several categories in group-title separated by ";".
         let group = attrs
             .get("group-title")
-            .cloned()
+            .map(String::as_str)
             .filter(|g| !g.trim().is_empty())
-            .or_else(|| group_line.clone())
-            .unwrap_or_default()
+            .or(group_line.as_deref())
+            .unwrap_or("")
             .split(';')
             .next()
-            .unwrap_or_default()
+            .unwrap_or("")
             .trim()
             .to_string();
-        let lower = line.to_ascii_lowercase();
-        let kind = if lower.contains("/movie/") || lower.contains("/series/") { "movie" } else { "live" };
+        let kind = if contains_ascii_icase(line, b"/movie/") || contains_ascii_icase(line, b"/series/") {
+            "movie"
+        } else {
+            "live"
+        };
         let (catchup, catchup_source, catchup_days) = m3u_catchup(&attrs);
         let base_key = if !tvg_id.is_empty() {
             format!("i:{}", sanitize_key(&tvg_id))
@@ -1856,26 +1970,30 @@ pub fn parse_m3u(text: &str, source_id: &str) -> ParsedPlaylist {
 }
 
 /// `-1 tvg-id="x" group-title="News, US",Channel` → attributes (lowercase keys) and title.
+#[cfg_attr(not(test), allow(dead_code))]
 fn parse_extinf(rest: &str) -> (HashMap<String, String>, String) {
+    let mut attrs = HashMap::new();
+    let title = parse_extinf_into(rest, &mut attrs);
+    (attrs, title)
+}
+
+fn parse_extinf_into(rest: &str, attrs: &mut HashMap<String, String>) -> String {
+    attrs.clear();
     let bytes = rest.as_bytes();
     let mut i = 0;
     // Duration (or nothing when parsing the #EXTM3U header).
     while i < bytes.len() && !matches!(bytes[i], b' ' | b'\t' | b',') {
         i += 1;
     }
-    let mut attrs = HashMap::new();
-    let title;
     loop {
         while i < bytes.len() && matches!(bytes[i], b' ' | b'\t') {
             i += 1;
         }
         if i >= bytes.len() {
-            title = String::new();
-            break;
+            return String::new();
         }
         if bytes[i] == b',' {
-            title = rest[i + 1..].trim().to_string();
-            break;
+            return rest[i + 1..].trim().to_string();
         }
         let key_start = i;
         while i < bytes.len() && !matches!(bytes[i], b'=' | b',') {
@@ -1883,8 +2001,7 @@ fn parse_extinf(rest: &str) -> (HashMap<String, String>, String) {
         }
         if i >= bytes.len() || bytes[i] == b',' {
             // Bare text before the comma: treat everything from here as the title.
-            title = rest[key_start..].trim_start_matches(',').trim().to_string();
-            break;
+            return rest[key_start..].trim_start_matches(',').trim().to_string();
         }
         let key = rest[key_start..i].trim().to_ascii_lowercase();
         i += 1;
@@ -1910,7 +2027,6 @@ fn parse_extinf(rest: &str) -> (HashMap<String, String>, String) {
             attrs.insert(key, value);
         }
     }
-    (attrs, title)
 }
 
 fn clean_name(name: &str) -> String {
@@ -2000,13 +2116,14 @@ fn parse_xmltv(xml: &str, wanted_ids: &HashSet<String>, wanted_names: &HashSet<S
             }
         };
         if let Some(id) = attr(tag, "id") {
-            let id = id.to_string();
             let body = &xml[tag_end..end];
-            for name in all_texts(body, "display-name") {
+            let mut id_owned: Option<String> = None;
+            for name in all_texts(body, "<display-name", "</display-name>") {
                 let key = normalize(&name);
                 if wanted_names.contains(&key) {
-                    keep.insert(id.to_lowercase());
-                    names.entry(key).or_insert_with(|| id.clone());
+                    let owned = id_owned.get_or_insert_with(|| id.to_string());
+                    keep.insert(owned.to_lowercase());
+                    names.entry(key).or_insert_with(|| owned.clone());
                 }
             }
         }
@@ -2015,6 +2132,7 @@ fn parse_xmltv(xml: &str, wanted_ids: &HashSet<String>, wanted_names: &HashSet<S
     let window_start = now.saturating_sub(EPG_PAST);
     let window_end = now + EPG_FUTURE;
     let mut programmes: HashMap<String, Vec<Programme>> = HashMap::new();
+    let mut lower_buf = String::with_capacity(64);
     let mut pos = 0;
     while let Some(rel) = xml[pos..].find("<programme") {
         let start = pos + rel;
@@ -2029,7 +2147,13 @@ fn parse_xmltv(xml: &str, wanted_ids: &HashSet<String>, wanted_names: &HashSet<S
         };
         pos = end + "</programme>".len();
         let Some(channel) = attr(tag, "channel") else { continue };
-        if !keep.contains(&channel.to_lowercase()) {
+        lower_buf.clear();
+        for c in channel.chars() {
+            for lc in c.to_lowercase() {
+                lower_buf.push(lc);
+            }
+        }
+        if !keep.contains(&lower_buf) {
             continue;
         }
         let (Some(start_ts), Some(stop_ts)) = (
@@ -2042,13 +2166,17 @@ fn parse_xmltv(xml: &str, wanted_ids: &HashSet<String>, wanted_names: &HashSet<S
             continue;
         }
         let body = &xml[tag_end..end];
-        let Some(title) = first_text(body, "title") else { continue };
-        programmes.entry(channel.to_string()).or_default().push(Programme {
+        let Some(title) = first_text(body, "<title", "</title>") else { continue };
+        let entry = match programmes.get_mut(channel) {
+            Some(list) => list,
+            None => programmes.entry(channel.to_string()).or_default(),
+        };
+        entry.push(Programme {
             start: start_ts,
             stop: stop_ts,
             title,
-            desc: first_text(body, "desc").map(|d| d.chars().take(MAX_DESC).collect()),
-            category: first_text(body, "category"),
+            desc: first_text(body, "<desc", "</desc>").map(|d| d.chars().take(MAX_DESC).collect()),
+            category: first_text(body, "<category", "</category>"),
         });
     }
     for list in programmes.values_mut() {
@@ -2081,12 +2209,21 @@ fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     None
 }
 
+fn collapse_whitespace(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for word in text.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
+}
+
 /// Text of the first `<tag …>…</tag>` element inside `body`, entities decoded.
-fn first_text(body: &str, tag: &str) -> Option<String> {
-    let open = format!("<{tag}");
-    let close = format!("</{tag}>");
+fn first_text(body: &str, open: &str, close: &str) -> Option<String> {
     let mut search = 0;
-    while let Some(rel) = body[search..].find(&open) {
+    while let Some(rel) = body[search..].find(open) {
         let at = search + rel;
         let after = body.as_bytes().get(at + open.len()).copied();
         if !matches!(after, Some(b'>') | Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r')) {
@@ -2094,24 +2231,22 @@ fn first_text(body: &str, tag: &str) -> Option<String> {
             continue;
         }
         let start = at + body[at..].find('>')? + 1;
-        let end = start + body[start..].find(&close)?;
+        let end = start + body[start..].find(close)?;
         let text = decode_entities(body[start..end].trim());
-        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let text = collapse_whitespace(&text);
         return (!text.is_empty()).then_some(text);
     }
     None
 }
 
-fn all_texts(body: &str, tag: &str) -> Vec<String> {
-    let open = format!("<{tag}");
-    let close = format!("</{tag}>");
+fn all_texts(body: &str, open: &str, close: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut search = 0;
-    while let Some(rel) = body[search..].find(&open) {
+    while let Some(rel) = body[search..].find(open) {
         let at = search + rel;
         let Some(gt) = body[at..].find('>') else { break };
         let start = at + gt + 1;
-        let Some(len) = body[start..].find(&close) else { break };
+        let Some(len) = body[start..].find(close) else { break };
         let text = decode_entities(body[start..start + len].trim());
         if !text.is_empty() {
             out.push(text);

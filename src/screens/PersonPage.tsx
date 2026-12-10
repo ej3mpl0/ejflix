@@ -22,6 +22,7 @@ import {
 import { Chip } from "../components/Chip";
 import { EmptyState } from "../components/EmptyState";
 import { PosterCard } from "../components/PosterCard";
+import { VirtualGrid } from "../components/VirtualGrid";
 import { ScrollRow } from "../components/ScrollRow";
 import { Shimmer } from "../components/Shimmer";
 
@@ -158,7 +159,16 @@ export function PersonPage({
   const tint = useDominantColor(backdrop);
   const tintValue = settings.appearance.amoled ? null : tint;
 
-  const dateFormat = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const dateFormat = useMemo(
+    () => new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }),
+    [locale],
+  );
+  const creditMovies = useMemo(() => {
+    const map = new Map<string, Movie>();
+    for (const credit of credits) map.set(credit.imdb, creditToMovie(credit));
+    return map;
+  }, [credits]);
+  const parallax = useRef<HTMLDivElement>(null);
   const longDate = (iso: string) => {
     const date = new Date(`${iso}T00:00:00Z`);
     return Number.isNaN(date.getTime()) ? iso : dateFormat.format(date);
@@ -199,19 +209,25 @@ export function PersonPage({
     isUpcoming(credit) ? t("personUpcoming") : credit.directed && !credit.acted && counts.acted ? t("personDirecting") : undefined;
 
   const posterGrid = (items: PersonCredit[], offset = 0) => (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(var(--poster-min),1fr))] gap-rail">
-      {items.map((credit, i) => (
+    <VirtualGrid
+      items={items}
+      getKey={(credit) => credit.imdb}
+      minItemWidth="poster"
+      gapX={14}
+      gapY={14}
+      aspectRatio={2 / 3}
+      extraHeight={44}
+      renderItem={(credit, i) => (
         <PosterCard
-          key={credit.imdb}
-          movie={creditToMovie(credit)}
+          movie={creditMovies.get(credit.imdb) ?? creditToMovie(credit)}
           layout="grid"
           tag={tagOf(credit)}
           delay={Math.min(i + offset, 24) * 18}
           onOpen={onOpen}
           onPlay={onPlay}
         />
-      ))}
-    </div>
+      )}
+    />
   );
 
   return (
@@ -229,7 +245,10 @@ export function PersonPage({
         className="absolute inset-0 overflow-y-auto"
         onScroll={(e) => {
           const y = e.currentTarget.scrollTop;
-          root.current?.style.setProperty("--scroll-y", String(y));
+          if (parallax.current) {
+            const clamped = Math.min(y, 900);
+            parallax.current.style.transform = clamped > 0 ? `translate3d(0, ${clamped * 0.5}px, 0)` : "";
+          }
           onScrolled?.(y > 24);
         }}
       >
@@ -241,7 +260,7 @@ export function PersonPage({
             backdrop || loading ? "min-h-[max(76vh,560px)]" : "min-h-[440px]",
           )}
         >
-          <div className="absolute inset-0 will-change-transform" style={{ transform: "translateY(calc(var(--scroll-y, 0) * 0.5px))" }}>
+          <div ref={parallax} className="absolute inset-0 will-change-transform">
             {backdrop ? (
               <img
                 key={backdrop}

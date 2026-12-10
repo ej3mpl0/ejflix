@@ -33,12 +33,43 @@ export function programmeProgress(programme: Programme, nowMs = Date.now()): num
   return Math.max(0, Math.min(100, (done / length) * 100));
 }
 
+const timeFormatters = new Map<string, Intl.DateTimeFormat>();
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+const relFormatters = new Map<string, Intl.RelativeTimeFormat>();
+
+function getTimeFormatter(locale: string): Intl.DateTimeFormat {
+  const tag = locale === "en" ? "en-GB" : "es-ES";
+  let fmt = timeFormatters.get(tag);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit" });
+    timeFormatters.set(tag, fmt);
+  }
+  return fmt;
+}
+
+function getDayFormatter(locale: string): Intl.DateTimeFormat {
+  const tag = locale === "en" ? "en-GB" : "es-ES";
+  let fmt = dayFormatters.get(tag);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(tag, { weekday: "short", day: "numeric" });
+    dayFormatters.set(tag, fmt);
+  }
+  return fmt;
+}
+
+function getRelFormatter(locale: string): Intl.RelativeTimeFormat {
+  const tag = locale === "en" ? "en" : "es";
+  let fmt = relFormatters.get(tag);
+  if (!fmt) {
+    fmt = new Intl.RelativeTimeFormat(tag, { numeric: "auto" });
+    relFormatters.set(tag, fmt);
+  }
+  return fmt;
+}
+
 /** "20:30" in the viewer's clock. */
 export function formatTime(unixSeconds: number, locale: string): string {
-  return new Date(unixSeconds * 1000).toLocaleTimeString(locale === "en" ? "en-GB" : "es-ES", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return getTimeFormatter(locale).format(unixSeconds * 1000);
 }
 
 export function formatRange(programme: Programme, locale: string): string {
@@ -54,7 +85,7 @@ export function minutesLeft(programme: Programme, nowMs = Date.now()): number {
 export function formatAgo(updatedMs: number, locale: string): string {
   if (!updatedMs) return "";
   const minutes = Math.max(0, Math.round((Date.now() - updatedMs) / 60_000));
-  const rtf = new Intl.RelativeTimeFormat(locale === "en" ? "en" : "es", { numeric: "auto" });
+  const rtf = getRelFormatter(locale);
   if (minutes < 60) return rtf.format(-minutes, "minute");
   const hours = Math.round(minutes / 60);
   if (hours < 48) return rtf.format(-hours, "hour");
@@ -160,6 +191,6 @@ export function formatWhen(unixSeconds: number, locale: string, nowMs = Date.now
   if (dayDiff === 0) return `${en ? "today" : "hoy"} ${time}`;
   if (dayDiff === 1) return `${en ? "tomorrow" : "mañana"} ${time}`;
   if (dayDiff === -1) return `${en ? "yesterday" : "ayer"} ${time}`;
-  const day = date.toLocaleDateString(en ? "en-GB" : "es-ES", { weekday: "short", day: "numeric" });
+  const day = getDayFormatter(locale).format(date);
   return `${day} ${time}`;
 }

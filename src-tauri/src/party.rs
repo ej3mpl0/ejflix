@@ -450,14 +450,16 @@ fn socket_url() -> String {
 /// rustls with an explicit provider: two of them are compiled in (other crates bring
 /// aws-lc), and then rustls refuses to pick one on its own.
 fn tls_connector() -> Result<tokio_tungstenite::Connector, String> {
-    let mut roots = rustls::RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-        .with_safe_default_protocol_versions()
-        .map_err(|e| e.to_string())?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Ok(tokio_tungstenite::Connector::Rustls(Arc::new(config)))
+    static CONFIG: std::sync::OnceLock<Result<Arc<rustls::ClientConfig>, String>> = std::sync::OnceLock::new();
+    let config = CONFIG.get_or_init(|| {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .with_safe_default_protocol_versions()
+            .map_err(|e| e.to_string())
+            .map(|builder| Arc::new(builder.with_root_certificates(roots).with_no_client_auth()))
+    });
+    config.clone().map(tokio_tungstenite::Connector::Rustls)
 }
 
 fn backoff(attempt: u32) -> Duration {

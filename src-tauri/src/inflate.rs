@@ -4,6 +4,9 @@
 //! small, and guides are decoded once per refresh on a background task.
 
 const MAX_BITS: usize = 15;
+const FAST_BITS: u32 = 9;
+const FAST_SIZE: usize = 1 << FAST_BITS;
+const FAST_MASK: u64 = (FAST_SIZE as u64) - 1;
 const LBASE: [u16; 29] = [
     3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
     131, 163, 195, 227, 258,
@@ -29,7 +32,7 @@ pub fn is_gzip(data: &[u8]) -> bool {
 /// Decompresses one or more concatenated gzip members. `max_out` bounds the output so a
 /// hostile or absurd file cannot exhaust memory.
 pub fn gunzip(data: &[u8], max_out: usize) -> Result<Vec<u8>, String> {
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(data.len().saturating_mul(4).min(max_out));
     let mut pos = 0;
     let mut members = 0;
     while pos + 18 <= data.len() && data[pos] == 0x1f && data[pos + 1] == 0x8b {
@@ -39,8 +42,11 @@ pub fn gunzip(data: &[u8], max_out: usize) -> Result<Vec<u8>, String> {
         let flags = data[pos + 3];
         pos += 10;
         if flags & 0x04 != 0 {
+            if pos + 2 > data.len() {
+                return Err("gzip: cabecera truncada".into());
+            }
             let xlen = u16::from_le_bytes([data[pos], data[pos + 1]]) as usize;
-            pos += 2 + xlen;
+            pos = pos.saturating_add(2).saturating_add(xlen);
         }
         if flags & 0x08 != 0 {
             pos = skip_zero_terminated(data, pos)?;
@@ -103,14 +109,22 @@ impl<'a> BitReader<'a> {
         }
     }
 
-    fn bits(&mut self, n: u32) -> Result<u32, String> {
-        while self.nbits < n {
-            let Some(&byte) = self.data.get(self.pos) else {
-                return Err("deflate: datos truncados".into());
-            };
+    #[inline(always)]
+    fn refill(&mut self) {
+        while self.nbits <= 56 && self.pos < self.data.len() {
+            self.buf |= (self.data[self.pos] as u64) << self.nbits;
             self.pos += 1;
-            self.buf |= (byte as u64) << self.nbits;
             self.nbits += 8;
+        }
+    }
+
+    #[inline(always)]
+    fn bits(&mut self, n: u32) -> Result<u32, String> {
+        if self.nbits < n {
+            self.refill();
+            if self.nbits < n {
+                return Err("deflate: datos truncados".into());
+            }
         }
         let value = (self.buf & ((1u64 << n) - 1)) as u32;
         self.buf >>= n;
@@ -124,6 +138,24 @@ impl<'a> BitReader<'a> {
         self.nbits -= drop;
     }
 
+    /// Reads `len` byte-aligned bytes directly into `out`.
+    fn copy_aligned(&mut self, len: usize, out: &mut Vec<u8>) -> Result<(), String> {
+        let mut remaining = len;
+        while remaining > 0 && self.nbits >= 8 {
+            out.push((self.buf & 0xff) as u8);
+            self.buf >>= 8;
+            self.nbits -= 8;
+            remaining -= 1;
+        }
+        if remaining > 0 {
+            let end = self.pos.checked_add(remaining).filter(|&e| e <= self.data.len())
+                .ok_or_else(|| "deflate: datos truncados".to_string())?;
+            out.extend_from_slice(&self.data[self.pos..end]);
+            self.pos = end;
+        }
+        Ok(())
+    }
+
     /// Bytes consumed from the input, not counting whole bytes still in the buffer.
     fn bytes_consumed(&self) -> usize {
         self.pos - (self.nbits / 8) as usize
@@ -133,6 +165,8 @@ impl<'a> BitReader<'a> {
 struct Huffman {
     count: [u16; MAX_BITS + 1],
     symbol: Vec<u16>,
+    /// Fast lookup for codes up to `FAST_BITS`: `(symbol << 8) | length` (0 = slow path).
+    fast: Box<[u32; FAST_SIZE]>,
 }
 
 impl Huffman {
@@ -161,10 +195,46 @@ impl Huffman {
                 offsets[len as usize] += 1;
             }
         }
-        Ok(Self { count, symbol })
+        let mut fast = Box::new([0u32; FAST_SIZE]);
+        let mut code: u32 = 0;
+        let mut idx: usize = 0;
+        for len in 1..=FAST_BITS {
+            let cnt = count[len as usize] as usize;
+            let step = 1usize << len;
+            for _ in 0..cnt {
+                let sym = symbol[idx] as u32;
+                idx += 1;
+                let rev = (code.reverse_bits() >> (32 - len)) as usize;
+                let entry = (sym << 8) | len;
+                let mut slot = rev;
+                while slot < FAST_SIZE {
+                    fast[slot] = entry;
+                    slot += step;
+                }
+                code += 1;
+            }
+            code <<= 1;
+        }
+        Ok(Self { count, symbol, fast })
     }
 
+    #[inline(always)]
     fn decode(&self, reader: &mut BitReader) -> Result<u16, String> {
+        if reader.nbits < FAST_BITS {
+            reader.refill();
+        }
+        let entry = self.fast[(reader.buf & FAST_MASK) as usize];
+        let len = entry & 0xff;
+        if len != 0 && len <= reader.nbits {
+            reader.buf >>= len;
+            reader.nbits -= len;
+            return Ok((entry >> 8) as u16);
+        }
+        self.decode_slow(reader)
+    }
+
+    #[cold]
+    fn decode_slow(&self, reader: &mut BitReader) -> Result<u16, String> {
         let mut code: i32 = 0;
         let mut first: i32 = 0;
         let mut index: i32 = 0;
@@ -189,8 +259,8 @@ fn inflate(reader: &mut BitReader, out: &mut Vec<u8>, max_out: usize) -> Result<
         match reader.bits(2)? {
             0 => stored(reader, out, max_out)?,
             1 => {
-                let (lit, dist) = fixed_tables()?;
-                codes(reader, out, max_out, &lit, &dist)?;
+                let (lit, dist) = fixed_tables();
+                codes(reader, out, max_out, lit, dist)?;
             }
             2 => {
                 let (lit, dist) = dynamic_tables(reader)?;
@@ -214,25 +284,25 @@ fn stored(reader: &mut BitReader, out: &mut Vec<u8>, max_out: usize) -> Result<(
     if out.len() + len > max_out {
         return Err("deflate: archivo demasiado grande".into());
     }
-    for _ in 0..len {
-        out.push(reader.bits(8)? as u8);
-    }
-    Ok(())
+    reader.copy_aligned(len, out)
 }
 
-fn fixed_tables() -> Result<(Huffman, Huffman), String> {
-    let mut lengths = [0u8; 288];
-    for (i, len) in lengths.iter_mut().enumerate() {
-        *len = match i {
-            0..=143 => 8,
-            144..=255 => 9,
-            256..=279 => 7,
-            _ => 8,
-        };
-    }
-    let lit = Huffman::new(&lengths)?;
-    let dist = Huffman::new(&[5u8; 30])?;
-    Ok((lit, dist))
+fn fixed_tables() -> &'static (Huffman, Huffman) {
+    static FIXED: std::sync::OnceLock<(Huffman, Huffman)> = std::sync::OnceLock::new();
+    FIXED.get_or_init(|| {
+        let mut lengths = [0u8; 288];
+        for (i, len) in lengths.iter_mut().enumerate() {
+            *len = match i {
+                0..=143 => 8,
+                144..=255 => 9,
+                256..=279 => 7,
+                _ => 8,
+            };
+        }
+        let lit = Huffman::new(&lengths).expect("fixed lit table");
+        let dist = Huffman::new(&[5u8; 30]).expect("fixed dist table");
+        (lit, dist)
+    })
 }
 
 fn dynamic_tables(reader: &mut BitReader) -> Result<(Huffman, Huffman), String> {
@@ -329,9 +399,17 @@ fn codes(
             return Err("deflate: archivo demasiado grande".into());
         }
         let start = out.len() - distance;
-        for i in 0..len {
-            let byte = out[start + i];
-            out.push(byte);
+        if distance >= len {
+            out.extend_from_within(start..start + len);
+        } else if distance == 1 {
+            let byte = out[start];
+            out.resize(out.len() + len, byte);
+        } else {
+            out.reserve(len);
+            for i in 0..len {
+                let byte = out[start + i];
+                out.push(byte);
+            }
         }
     }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useSeeAll, type SeeAllRequest } from "../lib/see-all-context";
 import type { Movie } from "../lib/types";
@@ -7,7 +7,7 @@ import { ContinueCard } from "./ContinueCard";
 import { cn } from "../lib/format";
 import { useI18n } from "../lib/locale-context";
 
-export function PosterRow({
+export const PosterRow = memo(function PosterRow({
   title,
   items,
   variant = "poster",
@@ -32,24 +32,40 @@ export function PosterRow({
   const { t } = useI18n();
   const openSeeAll = useSeeAll();
   const scroller = useRef<HTMLDivElement>(null);
-  const [hover, setHover] = useState(false);
+  const rafRef = useRef(0);
   const [edges, setEdges] = useState({ start: true, end: false });
 
-  const measure = () => {
+  const measure = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
     const max = el.scrollWidth - el.clientWidth;
-    setEdges({ start: el.scrollLeft <= 2, end: el.scrollLeft >= max - 2 });
-  };
+    const start = el.scrollLeft <= 2;
+    const end = el.scrollLeft >= max - 2;
+    setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+  }, []);
+
+  const scheduleMeasure = useCallback(() => {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      measure();
+    });
+  }, [measure]);
 
   useEffect(() => {
     measure();
     const el = scroller.current;
     if (!el) return;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [items.length]);
+    return () => {
+      observer.disconnect();
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+    };
+  }, [items.length, measure, scheduleMeasure]);
 
   if (!items.length) return null;
 
@@ -68,9 +84,9 @@ export function PosterRow({
       className={cn(
         "btn-press absolute top-[calc(50%-24px)] z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-white/15 bg-black/60 text-white shadow-[0_8px_24px_rgb(0_0_0_/_0.5)] backdrop-blur-md transition-opacity duration-200 hover:bg-black/80",
         dir < 0 ? "left-2" : "right-2",
-        hover && !disabled
-          ? "opacity-100"
-          : cn("pointer-events-none opacity-0", !disabled && "focus-visible:pointer-events-auto focus-visible:opacity-100"),
+        disabled
+          ? "pointer-events-none opacity-0"
+          : "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100",
       )}
     >
       {dir < 0 ? <ChevronLeft size={22} /> : <ChevronRight size={22} />}
@@ -78,11 +94,7 @@ export function PosterRow({
   );
 
   return (
-    <section
-      className="relative py-3"
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-    >
+    <section className="group/row relative py-3">
       <div className="mb-1 flex items-baseline justify-between gap-4 px-page">
         <div className="min-w-0">
           <h2 className="truncate text-[18px] font-semibold text-text">{title}</h2>
@@ -102,7 +114,7 @@ export function PosterRow({
       <div className="relative">
         <div
           ref={scroller}
-          onScroll={measure}
+          onScroll={scheduleMeasure}
           className={cn(
             "no-scrollbar flex snap-x snap-mandatory gap-rail overflow-x-auto px-page scroll-px-page pt-4 pb-3",
             !edges.end && "row-mask",
@@ -127,4 +139,4 @@ export function PosterRow({
       </div>
     </section>
   );
-}
+});

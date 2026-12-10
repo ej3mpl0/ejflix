@@ -1,16 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Puzzle, RotateCcw, WifiOff } from "lucide-react";
 import { GlassHeader, libraryView, type NavView } from "../components/GlassHeader";
 import { Feed } from "../components/Feed";
 import { HeroSkeleton, RowSkeleton } from "../components/Skeletons";
-import { Settings, type SettingsSectionId } from "./Settings";
-import { SearchPage } from "./SearchPage";
-import { Discover } from "./Discover";
-import { LiveTv } from "./LiveTv";
-import { DetailsPage } from "./DetailsPage";
-import { ExternalDetailsPage } from "./ExternalDetailsPage";
-import { PersonPage } from "./PersonPage";
-import { StreamPicker } from "../components/StreamPicker";
+import type { SettingsSectionId } from "./Settings";
 import { resumeToMovie } from "../lib/addons";
 import { api } from "../lib/api";
 import {
@@ -33,28 +26,39 @@ import { routeFor, routeForPerson, type DetailsRoute } from "../lib/view-stack";
 import { mixFeatured, useAddonFeatured } from "../hooks/useAddonFeatured";
 import { EmptyState } from "../components/EmptyState";
 import { SeeAllContext, type SeeAllRequest } from "../lib/see-all-context";
-import { SeeAllPage } from "./SeeAllPage";
 import { handlePosterArrows } from "../lib/poster-nav";
 import { Shimmer } from "../components/Shimmer";
-import { CommandPalette } from "../components/CommandPalette";
-import { ShortcutsHelp } from "../components/ShortcutsHelp";
 import { TrailerGate } from "../lib/trailer-autoplay";
 import { useSpatialNavigation } from "../lib/spatial-nav";
 import { clearSettingsIntent, requestSettingsIntent } from "../lib/settings-intent";
-import { CalendarPage } from "./CalendarPage";
-import { LocalPlayer } from "./LocalPlayer";
-import { localMovie } from "../lib/media-file";
-import { MyListPage } from "./MyListPage";
 import { useCalendar } from "../lib/calendar";
 import { usePartyGuest } from "../hooks/usePartyGuest";
-import { PartyDialog } from "../components/PartyDialog";
 import { PartyButton } from "../components/PartyButton";
 import { DialogLayer } from "../components/Dialog";
+
+const Settings = lazy(() => import("./Settings").then((m) => ({ default: m.Settings })));
+const SearchPage = lazy(() => import("./SearchPage").then((m) => ({ default: m.SearchPage })));
+const Discover = lazy(() => import("./Discover").then((m) => ({ default: m.Discover })));
+const LiveTv = lazy(() => import("./LiveTv").then((m) => ({ default: m.LiveTv })));
+const DetailsPage = lazy(() => import("./DetailsPage").then((m) => ({ default: m.DetailsPage })));
+const ExternalDetailsPage = lazy(() =>
+  import("./ExternalDetailsPage").then((m) => ({ default: m.ExternalDetailsPage })),
+);
+const PersonPage = lazy(() => import("./PersonPage").then((m) => ({ default: m.PersonPage })));
+const SeeAllPage = lazy(() => import("./SeeAllPage").then((m) => ({ default: m.SeeAllPage })));
+const CalendarPage = lazy(() => import("./CalendarPage").then((m) => ({ default: m.CalendarPage })));
+const LocalPlayer = lazy(() => import("./LocalPlayer").then((m) => ({ default: m.LocalPlayer })));
+const MyListPage = lazy(() => import("./MyListPage").then((m) => ({ default: m.MyListPage })));
+const StreamPicker = lazy(() => import("../components/StreamPicker").then((m) => ({ default: m.StreamPicker })));
+const CommandPalette = lazy(() => import("../components/CommandPalette").then((m) => ({ default: m.CommandPalette })));
+const ShortcutsHelp = lazy(() => import("../components/ShortcutsHelp").then((m) => ({ default: m.ShortcutsHelp })));
+const PartyDialog = lazy(() => import("../components/PartyDialog").then((m) => ({ default: m.PartyDialog })));
 
 const PAGE_EXIT_MS = 250;
 
 /** Home without a server: every row comes from the addons. */
 const EMPTY_HOME: HomeData = { featured: [], resume: [], nextUp: [], latest: [], genres: [], all: [] };
+const EMPTY_MOVIES: Movie[] = [];
 
 const HISTORY_MAX = 10;
 
@@ -159,12 +163,18 @@ export function Home({
   const { settings, update: updateSettings } = useSettings();
   const [libraries, setLibraries] = useState<Library[]>([]);
   const added = settings.library.pinned;
-  const setAdded = (next: string[]) => void updateSettings({ library: { pinned: next } });
   const [libData, setLibData] = useState<Record<string, HomeData>>({});
+  const staleLibs = useRef(new Set<string>());
   const [libLoading, setLibLoading] = useState<string | null>(null);
   const [libError, setLibError] = useState("");
+  const tRef = useRef(t);
+  tRef.current = t;
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const addedRef = useRef(added);
+  addedRef.current = added;
 
-  const load = async (silent = false) => {
+  const load = useCallback(async (silent = false) => {
     if (!hasServer) {
       setData(EMPTY_HOME);
       setError("");
@@ -179,43 +189,36 @@ export function Home({
       setData(await api.getHome());
       if (silent) setError("");
     } catch (err) {
-      if (!silent) setError(errorText(t, err));
+      if (!silent) setError(errorText(tRef.current, err));
     } finally {
       if (!silent) setLoading(false);
     }
-  };
-
-  const loadFavorites = useCallback(async () => {
-    if (hasServer) {
-      try {
-        setFavorites(await api.getFavorites());
-      } catch {
-        /* the list is optional; keep what we have */
-      }
-    } else {
-      setFavorites([]);
-    }
-    try {
-      setOnlineResume((await api.addonProgressList()).map(resumeToMovie));
-    } catch {
-      /* no addons or nothing remembered */
-    }
   }, [hasServer]);
 
-  const loadLibrary = async (library: Library, silent = false) => {
+  const loadFavorites = useCallback(async () => {
+    const [favRes, resumeRes] = await Promise.allSettled([
+      hasServer ? api.getFavorites() : Promise.resolve(EMPTY_MOVIES),
+      api.addonProgressList(),
+    ]);
+    if (favRes.status === "fulfilled") setFavorites(favRes.value);
+    if (resumeRes.status === "fulfilled") setOnlineResume(resumeRes.value.map(resumeToMovie));
+  }, [hasServer]);
+
+  const loadLibrary = useCallback(async (library: Library, silent = false) => {
     if (!silent) {
       setLibLoading(library.id);
       setLibError("");
     }
     try {
       const next = await api.getHome(library);
+      staleLibs.current.delete(library.id);
       setLibData((map) => ({ ...map, [library.id]: next }));
     } catch (err) {
-      if (!silent) setLibError(errorText(t, err));
+      if (!silent) setLibError(errorText(tRef.current, err));
     } finally {
       if (!silent) setLibLoading((current) => (current === library.id ? null : current));
     }
-  };
+  }, []);
 
   useEffect(() => {
     void load();
@@ -263,7 +266,13 @@ export function Home({
   const activeData = activeLibrary ? libData[activeLibrary.id] : undefined;
 
   useEffect(() => {
-    if (activeLibrary && !libData[activeLibrary.id]) void loadLibrary(activeLibrary);
+    if (!activeLibrary) return;
+    if (!libData[activeLibrary.id]) {
+      void loadLibrary(activeLibrary);
+    } else if (staleLibs.current.has(activeLibrary.id)) {
+      staleLibs.current.delete(activeLibrary.id);
+      void loadLibrary(activeLibrary, true);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeLibrary?.id]);
 
@@ -279,15 +288,23 @@ export function Home({
 
   // Background refresh (keeps current data, scroll and view): continue-watching
   // progress changes after every playback, favorites/watched after every toggle.
+  // Inactive pinned libraries are marked stale and refreshed lazily when revisited.
+  const activeLibraryRef = useRef(activeLibrary);
+  activeLibraryRef.current = activeLibrary;
+  const libDataRef = useRef(libData);
+  libDataRef.current = libData;
   const refreshAll = useCallback(async () => {
     const jobs: Promise<unknown>[] = [load(true), loadFavorites()];
-    for (const id of Object.keys(libData)) {
-      const library = libraries.find((lib) => lib.id === id);
-      if (library) jobs.push(loadLibrary(library, true));
+    const activeId = activeLibraryRef.current?.id ?? null;
+    for (const id of Object.keys(libDataRef.current)) {
+      if (id === activeId && activeLibraryRef.current) {
+        jobs.push(loadLibrary(activeLibraryRef.current, true));
+      } else {
+        staleLibs.current.add(id);
+      }
     }
     await Promise.allSettled(jobs);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [libData, libraries, loadFavorites]);
+  }, [load, loadFavorites, loadLibrary]);
 
   useEffect(() => {
     if (firstRefresh.current) {
@@ -325,28 +342,31 @@ export function Home({
   const myList = useMemo(() => [...onlineList, ...(favorites ?? [])], [onlineList, favorites]);
 
   /** Push the current view on the back stack together with where it was scrolled to. */
-  const remember = () => {
-    history.current = [...history.current.slice(-(HISTORY_MAX - 1)), view];
-    scrollOf.current.set(view, scroller.current?.scrollTop ?? 0);
-  };
+  const remember = useCallback(() => {
+    const current = viewRef.current;
+    history.current = [...history.current.slice(-(HISTORY_MAX - 1)), current];
+    scrollOf.current.set(current, scroller.current?.scrollTop ?? 0);
+  }, []);
 
-  const openView = (next: NavView) => {
-    setStack([]);
-    setSeeAll(null);
-    if (next !== "settings") {
-      setSettingsSection(undefined);
-      clearSettingsIntent();
-    }
-    // Leaving the search view empties the box, so the header stops showing a stale query.
-    if (next !== "search") setSearch("");
-    if (next === view) return;
-    remember();
-    setSeeAll(null);
-    setView(next);
-    scroller.current?.scrollTo({ top: 0 });
-  };
+  const openView = useCallback(
+    (next: NavView) => {
+      setStack([]);
+      setSeeAll(null);
+      if (next !== "settings") {
+        setSettingsSection(undefined);
+        clearSettingsIntent();
+      }
+      // Leaving the search view empties the box, so the header stops showing a stale query.
+      if (next !== "search") setSearch("");
+      if (next === viewRef.current) return;
+      remember();
+      setView(next);
+      scroller.current?.scrollTo({ top: 0 });
+    },
+    [remember],
+  );
 
-  const back = () => {
+  const back = useCallback(() => {
     const previous = history.current.pop() ?? "home";
     if (previous !== "search") setSearch("");
     // A deep link into Settings (e.g. TV › configure) only holds for that visit.
@@ -356,35 +376,37 @@ export function Home({
     const top = scrollOf.current.get(previous) ?? 0;
     // Wait for the previous view to render before putting it back where it was.
     requestAnimationFrame(() => requestAnimationFrame(() => scroller.current?.scrollTo({ top })));
-  };
+  }, []);
 
   /** Switching to the search view without wiping what is being typed. */
-  const openSearch = () => {
+  const openSearch = useCallback(() => {
     // The header stays up over the pages: searching from one leaves it.
     setStack((current) => (current.length ? [] : current));
     setSeeAll(null);
-    if (view === "search") return;
+    if (viewRef.current === "search") return;
     setSettingsSection(undefined);
     clearSettingsIntent();
     remember();
-    setSeeAll(null);
     setView("search");
     scroller.current?.scrollTo({ top: 0 });
-  };
+  }, [remember]);
 
   /** Settings opened on a given section (e.g. the TV tab's "configure IPTV"). */
-  const openSettings = (section: SettingsSectionId) => {
-    setSettingsSection(section);
-    setSettingsRequest((n) => n + 1);
-    if (view === "settings") return;
-    remember();
-    setSeeAll(null);
-    setStack([]);
-    setView("settings");
-    scroller.current?.scrollTo({ top: 0 });
-  };
+  const openSettings = useCallback(
+    (section: SettingsSectionId) => {
+      setSettingsSection(section);
+      setSettingsRequest((n) => n + 1);
+      if (viewRef.current === "settings") return;
+      remember();
+      setSeeAll(null);
+      setStack([]);
+      setView("settings");
+      scroller.current?.scrollTo({ top: 0 });
+    },
+    [remember],
+  );
 
-  const openDetails = (movie: Movie) => {
+  const openDetails = useCallback((movie: Movie) => {
     const route = routeFor(movie);
     setStack((current) => {
       const topRoute = current[current.length - 1];
@@ -392,19 +414,19 @@ export function Home({
       if (topRoute && topRoute.id === route.id && !topRoute.leaving) return current;
       return [...current, route];
     });
-  };
+  }, []);
 
   /** A name in a cast or a director: their page goes on top like a title's. */
-  const openPerson = (person: PersonRef, origin: { x: number; y: number } | null) => {
+  const openPerson = useCallback((person: PersonRef, origin: { x: number; y: number } | null) => {
     const route = routeForPerson(person, origin);
     setStack((current) => {
       const topRoute = current[current.length - 1];
       if (topRoute && topRoute.id === route.id && !topRoute.leaving) return current;
       return [...current, route];
     });
-  };
+  }, []);
 
-  const popDetails = () => {
+  const popDetails = useCallback(() => {
     // A second back while the top page is still leaving pops the one under it too.
     let popped: number | null = null;
     setStack((current) => {
@@ -416,7 +438,7 @@ export function Home({
     window.setTimeout(() => {
       setStack((current) => current.filter((route) => !(route.leaving && route.key === popped)));
     }, PAGE_EXIT_MS);
-  };
+  }, []);
 
   const hasStack = stack.length > 0;
   const topIndex = topIndexOf(stack);
@@ -469,55 +491,65 @@ export function Home({
   }, [hidden]);
 
   /** Settings › Addons with the import panel up (empty screens, palette). */
-  const importAddons = () => {
+  const importAddons = useCallback(() => {
     requestSettingsIntent("addons-import");
     openSettings("addons");
-  };
+  }, [openSettings]);
   /** Settings › IPTV with the "add a list" form open. */
-  const addIptvList = () => {
+  const addIptvList = useCallback(() => {
     requestSettingsIntent("iptv-add");
     openSettings("iptv");
-  };
+  }, [openSettings]);
 
-  const play = (movie: Movie) => {
-    // Only a start from the sources sheet may bring it back on failure.
-    lastPicker.current = null;
-    if (movie.live) {
-      onPlay(movie);
-      return;
-    }
-    if (movie.external) {
-      if (movie.external.stream) {
+  const play = useCallback(
+    (movie: Movie) => {
+      // Only a start from the sources sheet may bring it back on failure.
+      lastPicker.current = null;
+      if (movie.live) {
         onPlay(movie);
-      } else if (movie.kind === "Series") {
-        openDetails(movie);
-      } else {
-        setPicker(movie);
+        return;
       }
-      return;
-    }
-    if (movie.kind === "Series") {
-      // Play on a series: resume the next episode Jellyfin suggests, else the first one.
-      api
-        .getSeriesNextUp(movie.id)
-        .then((episode) => {
-          if (episode) onPlay(episode);
-          else onToast(t("noEpisodes"));
-        })
-        .catch((err) => onToast(errorText(t, err)));
-      return;
-    }
-    onPlay(movie);
-  };
+      if (movie.external) {
+        if (movie.external.stream) {
+          onPlay(movie);
+        } else if (movie.kind === "Series") {
+          openDetails(movie);
+        } else {
+          setPicker(movie);
+        }
+        return;
+      }
+      if (movie.kind === "Series") {
+        // Play on a series: resume the next episode Jellyfin suggests, else the first one.
+        api
+          .getSeriesNextUp(movie.id)
+          .then((episode) => {
+            if (episode) onPlay(episode);
+            else onToast(tRef.current("noEpisodes"));
+          })
+          .catch((err) => onToast(errorText(tRef.current, err)));
+        return;
+      }
+      onPlay(movie);
+    },
+    [onPlay, onToast, openDetails],
+  );
 
-  const removeLibrary = (id: string) => {
-    setAdded(added.filter((item) => item !== id));
-    setLibData((map) => {
-      const { [id]: _dropped, ...rest } = map;
-      return rest;
-    });
-    if (view === libraryView(id)) setView("home");
-  };
+  const removeLibrary = useCallback(
+    (id: string) => {
+      void updateSettings({ library: { pinned: addedRef.current.filter((item) => item !== id) } });
+      staleLibs.current.delete(id);
+      setLibData((map) => {
+        const { [id]: _dropped, ...rest } = map;
+        return rest;
+      });
+      if (viewRef.current === libraryView(id)) setView("home");
+    },
+    [updateSettings],
+  );
+
+  const badges = useMemo(() => ({ calendar: newEpisodes.length }), [newEpisodes.length]);
+  const personal = useMemo(() => ({ userId: session.userId, hasServer }), [session.userId, hasServer]);
 
   const retry = (
     <div className="grid h-full place-items-center px-6">
@@ -575,7 +607,7 @@ export function Home({
         mode={session.mode}
         hasServer={hasServer}
         hasTv={tvSources.length > 0}
-        badges={{ calendar: newEpisodes.length }}
+        badges={badges}
         view={view}
         onView={openView}
         libraries={pinned}
@@ -590,27 +622,26 @@ export function Home({
         onBack={topIndex >= 0 ? popDetails : seeAll ? () => setSeeAll(null) : undefined}
         onSwitchProfile={onSwitchProfile}
         onLogout={onLogout}
-        onPlayFile={(path, title) => play(localMovie(path, title))}
         actions={<PartyButton status={party.status} onClick={() => setPartyOpen(true)} />}
       />
       <TrailerGate.Provider value={trailerGate}>
       <SeeAllContext.Provider value={setSeeAll}>
       <div
         ref={scroller}
+        data-scroll-root
         // Settings is sized against the window and its right padding may sit under the scrollbar.
         className={view === "settings" ? "h-full overflow-x-hidden overflow-y-auto" : "h-full overflow-y-auto"}
         inert={hasStack || seeAll != null}
         onKeyDown={(e) => handlePosterArrows(e, scroller.current)}
         onScroll={(e) => {
-          const y = e.currentTarget.scrollTop;
-          e.currentTarget.style.setProperty("--scroll-y", String(y));
-          const next = y > 24;
+          const next = e.currentTarget.scrollTop > 24;
           if (next !== scrolledRef.current) {
             scrolledRef.current = next;
             setScrolled(next);
           }
         }}
       >
+        <Suspense fallback={null}>
         {view === "settings" ? (
           <Settings
             session={session}
@@ -669,7 +700,7 @@ export function Home({
         ) : view === "mylist" ? (
           <MyListPage items={myList} hasServer={hasServer} onOpen={openDetails} onPlay={play} onExplore={() => openView("discover")} />
         ) : view === "myserver" && data ? (
-          <Feed key="myserver" data={data} tv={false} myList={favorites ?? []} onOpen={openDetails} onPlay={play} />
+          <Feed key="myserver" data={data} tv={false} myList={favorites ?? EMPTY_MOVIES} onOpen={openDetails} onPlay={play} />
         ) : activeLibrary ? (
           activeData ? (
             <Feed
@@ -690,17 +721,20 @@ export function Home({
             data={data}
             tv={false}
             featured={hero}
-            myList={favorites ?? []}
+            myList={favorites ?? EMPTY_MOVIES}
             onlineResume={onlineResume}
             showAddons
-            personal={{ userId: session.userId, hasServer }}
+            personal={personal}
+            calendarFresh={newEpisodes}
             empty={noAddons}
             onOpen={openDetails}
             onPlay={play}
           />
         ) : null}
+        </Suspense>
       </div>
       </SeeAllContext.Provider>
+      <Suspense fallback={null}>
       {seeAll ? (
         <SeeAllPage
           key={seeAll.title}
@@ -769,7 +803,9 @@ export function Home({
           }}
         />
       ) : null}
+      </Suspense>
       </TrailerGate.Provider>
+      <Suspense fallback={null}>
       {palette ? (
         <CommandPalette
           userId={session.userId}
@@ -792,6 +828,7 @@ export function Home({
       {partyOpen && !hidden ? (
         <PartyDialog status={party.status} onClose={() => setPartyOpen(false)} onOpenTitle={party.openTitle} />
       ) : null}
+      </Suspense>
       </DialogLayer.Provider>
       <div ref={setDialogLayer} />
     </div>

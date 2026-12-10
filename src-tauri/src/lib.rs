@@ -1,7 +1,6 @@
 mod account;
 mod addons;
 mod discord;
-mod downloads;
 mod errors;
 mod inflate;
 mod iptv;
@@ -21,6 +20,7 @@ mod trakt;
 mod party;
 mod people;
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -167,14 +167,19 @@ pub struct AppState {
     pub discord: Arc<discord::Discord>,
     pub updater: Arc<update::Updater>,
     pub iptv: Arc<IptvState>,
-    /// Online sources saved to disk.
-    pub downloads: Arc<downloads::Downloads>,
     /// ejFlix account of the active profile (sign-in, 2FA, sync).
     pub account: account::AccountState,
     /// Built-in BitTorrent engine for addon sources that come as a bare info hash.
     pub torrents: Arc<torrent::TorrentEngine>,
     /// Cast and crew pages (Wikidata and Wikipedia).
     pub people: people::People,
+    /// Movie currently displayed by the on-demand `player-overlay` window so a freshly
+    /// created WebView hydrates even if `player://open` fired before its JS mounted.
+    pub overlay_movie: tokio::sync::RwLock<Option<serde_json::Value>>,
+    /// Monotonic token that cancels any pending idle teardown of `player-overlay`.
+    pub overlay_close_gen: Arc<AtomicU64>,
+    /// Serializes on-demand creation and teardown of the `player-overlay` window.
+    pub overlay_lock: std::sync::Mutex<()>,
 }
 
 impl AppState {
@@ -189,10 +194,12 @@ impl AppState {
             local: tokio::sync::RwLock::new(None),
             discord: discord::Discord::new(),
             iptv: Arc::new(IptvState::new()),
-            downloads: Arc::new(downloads::Downloads::new()),
             account: account::AccountState::new(),
             torrents: Arc::new(torrent::TorrentEngine::new()),
             people: people::People::new(),
+            overlay_movie: tokio::sync::RwLock::new(None),
+            overlay_close_gen: Arc::new(AtomicU64::new(0)),
+            overlay_lock: std::sync::Mutex::new(()),
         }
     }
 }
@@ -631,20 +638,19 @@ async fn login(
         .login(&url, &username, &password, &device_id)
         .await?;
     *state.local.write().await = None;
-    let _ = profiles::set_active(&app, None);
-    save_session(&app, &session)?;
-    save_server(&app, &session.server_url, "")?;
-    save_device_id(&app, &session.device_id)?;
-    state.account.activate(&app, &session.user_id).await;
-    upsert_profile(
+    persist_session_bundle(
         &app,
+        "data",
+        &session,
         PublicUser {
             id: session.user_id.clone(),
             name: session.user_name.clone(),
             has_password: !password.is_empty(),
             avatar_url: session.avatar_url.clone(),
         },
+        true,
     )?;
+    state.account.activate(&app, &session.user_id).await;
     account_view(&app, &state)
         .await
         .ok_or_else(|| crate::errors::code("noSession"))
@@ -797,18 +803,18 @@ async fn link_server(
         .jellyfin
         .login(&url, &username, &password, &device_id)
         .await?;
-    save_session_at(&app, &profiles::session_key(&profile.id), &session)?;
-    save_server(&app, &session.server_url, "")?;
-    save_device_id(&app, &session.device_id)?;
-    let _ = upsert_profile(
+    persist_session_bundle(
         &app,
+        &profiles::session_key(&profile.id),
+        &session,
         PublicUser {
             id: session.user_id.clone(),
             name: session.user_name.clone(),
             has_password: !password.is_empty(),
             avatar_url: session.avatar_url.clone(),
         },
-    );
+        false,
+    )?;
     state.segments.clear().await;
     account_view(&app, &state)
         .await
@@ -863,18 +869,18 @@ async fn session_restore(app: tauri::AppHandle, state: State<'_, AppState>) -> R
     state.jellyfin.set_session(Some(session.clone())).await;
     match state.jellyfin.validate().await {
         Ok(valid) => {
-            save_session(&app, &valid)?;
-            save_server(&app, &valid.server_url, "")?;
-            save_device_id(&app, &valid.device_id)?;
-            let _ = upsert_profile(
+            persist_session_bundle(
                 &app,
+                "data",
+                &valid,
                 PublicUser {
                     id: valid.user_id.clone(),
                     name: valid.user_name.clone(),
                     has_password: true,
                     avatar_url: valid.avatar_url.clone(),
                 },
-            );
+                false,
+            )?;
             state.account.activate(&app, &valid.user_id).await;
             Ok(account_view(&app, &state).await)
         }
@@ -890,6 +896,8 @@ async fn session_restore(app: tauri::AppHandle, state: State<'_, AppState>) -> R
 #[tauri::command]
 async fn logout(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let _ = state.player.stop().await;
+    *state.overlay_movie.write().await = None;
+    destroy_player_overlay(&app, None);
     let was_local = state.local.write().await.take().is_some();
     state.jellyfin.set_session(None).await;
     state.account.deactivate().await;
@@ -907,6 +915,8 @@ async fn logout(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(),
 #[tauri::command]
 async fn logout_server(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let _ = state.player.stop().await;
+    *state.overlay_movie.write().await = None;
+    destroy_player_overlay(&app, None);
     *state.local.write().await = None;
     state.jellyfin.set_session(None).await;
     state.account.deactivate().await;
@@ -1275,14 +1285,40 @@ async fn player_stop(
     if switching.unwrap_or(false) {
         return Ok(());
     }
+    *state.overlay_movie.write().await = None;
     let _ = state.player.exit_mini(&app, false).await;
+    let _ = app.emit_to("player-overlay", "player://close", ());
     hide_player_overlay(&app);
     if let Some(window) = app.get_webview_window("main") {
         set_main_fullscreen(&window, false)?;
         let _ = window.set_background_color(Some(tauri::window::Color(13, 13, 13, 255)));
     }
-    let _ = app.emit("player://close", ());
+    schedule_overlay_destroy(&app);
     Ok(())
+}
+
+/// Ensures the on-demand `player-overlay` window exists, saves `movie` for fresh
+/// WebView hydration, and pushes `player://open` to it.
+#[tauri::command]
+async fn player_overlay_open(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    movie: serde_json::Value,
+) -> Result<(), String> {
+    *state.overlay_movie.write().await = Some(movie.clone());
+    ensure_player_overlay(&app)?;
+    sync_player_overlay(&app);
+    let _ = app.emit_to("player-overlay", "player://open", movie);
+    Ok(())
+}
+
+/// Returns the active movie so a newly created `player-overlay` WebView hydrates
+/// even if `player://open` was emitted before its frontend mounted.
+#[tauri::command]
+async fn player_overlay_current(
+    state: State<'_, AppState>,
+) -> Result<Option<serde_json::Value>, String> {
+    Ok(state.overlay_movie.read().await.clone())
 }
 
 /// Borderless fullscreen for the undecorated main window.
@@ -1384,9 +1420,14 @@ async fn player_sub_add_text(state: State<'_, AppState>, name: String, content: 
         .filter(|e| ["srt", "vtt", "ass", "ssa", "sub"].contains(&e.as_str()))
         .ok_or_else(|| crate::errors::code("subFormat"))?;
     let dir = std::env::temp_dir().join("ejflix-subs");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("{}.{ext}", Uuid::new_v4()));
-    std::fs::write(&path, content).map_err(|e| e.to_string())?;
+    let write_path = path.clone();
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::write(&write_path, content).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     state.player.sub_add(&path.to_string_lossy()).await
 }
 
@@ -1648,8 +1689,44 @@ fn locale_set(app: tauri::AppHandle, locale: String) -> Result<(), String> {
     save_locale(&app, &locale)
 }
 
-fn save_session(app: &tauri::AppHandle, session: &Session) -> Result<(), String> {
-    save_session_at(app, "data", session)
+/// Persists session, serverUrl, deviceId and profile entry in a single atomic save.
+fn persist_session_bundle(
+    app: &tauri::AppHandle,
+    session_key: &str,
+    session: &Session,
+    profile: PublicUser,
+    clear_active_local: bool,
+) -> Result<(), String> {
+    let store = app.store(crate::store_path()).map_err(|e| e.to_string())?;
+    if clear_active_local {
+        store.delete("activeLocalProfile");
+    }
+    let raw = serde_json::to_vec(session).map_err(|e| e.to_string())?;
+    let sealed = protect::protect(&raw)?;
+    store.set(
+        session_key,
+        serde_json::json!({
+            "v": 2,
+            "blob": protect::to_hex(&sealed),
+        }),
+    );
+    store.set("serverUrl", serde_json::Value::String(session.server_url.clone()));
+    store.set("deviceId", serde_json::Value::String(session.device_id.clone()));
+    let mut profiles: Vec<PublicUser> = store
+        .get("profiles")
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    if let Some(existing) = profiles.iter_mut().find(|item| item.id == profile.id) {
+        *existing = profile;
+    } else {
+        profiles.push(profile);
+    }
+    store.set(
+        "profiles",
+        serde_json::to_value(&profiles).map_err(|e| e.to_string())?,
+    );
+    crate::save_store(&store)?;
+    Ok(())
 }
 
 fn save_session_at(app: &tauri::AppHandle, key: &str, session: &Session) -> Result<(), String> {
@@ -1747,22 +1824,6 @@ fn load_profiles(app: &tauri::AppHandle) -> Result<Vec<PublicUser>, String> {
     }
 }
 
-fn upsert_profile(app: &tauri::AppHandle, profile: PublicUser) -> Result<(), String> {
-    let mut profiles = load_profiles(app)?;
-    if let Some(existing) = profiles.iter_mut().find(|item| item.id == profile.id) {
-        *existing = profile;
-    } else {
-        profiles.push(profile);
-    }
-    let store = app.store(crate::store_path()).map_err(|e| e.to_string())?;
-    store.set(
-        "profiles",
-        serde_json::to_value(&profiles).map_err(|e| e.to_string())?,
-    );
-    crate::save_store(&store)?;
-    Ok(())
-}
-
 fn clear_profiles(app: &tauri::AppHandle) -> Result<(), String> {
     let store = app.store(crate::store_path()).map_err(|e| e.to_string())?;
     store.delete("profiles");
@@ -1852,10 +1913,22 @@ fn save_last_seen_version(app: &tauri::AppHandle, version: &str) -> Result<(), S
     Ok(())
 }
 
-fn create_player_overlay(app: &tauri::AppHandle, main: &tauri::WebviewWindow) -> Result<(), String> {
+/// Idle delay before tearing down the hidden `player-overlay` WebView after playback
+/// ends: keeps back-to-back opens instant while releasing the second WebView2 process
+/// as soon as the user goes back to browsing.
+const OVERLAY_IDLE_DESTROY: Duration = Duration::from_secs(15);
+
+fn ensure_player_overlay(app: &tauri::AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let _guard = state.overlay_lock.lock().unwrap();
+    // Cancel any scheduled idle teardown before touching or creating the window.
+    state.overlay_close_gen.fetch_add(1, Ordering::SeqCst);
     if app.get_webview_window("player-overlay").is_some() {
         return Ok(());
     }
+    let main = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Ventana principal no disponible".to_string())?;
     let overlay = WebviewWindowBuilder::new(app, "player-overlay", WebviewUrl::App("index.html".into()))
         .title("ejFlix")
         .decorations(false)
@@ -1864,13 +1937,49 @@ fn create_player_overlay(app: &tauri::AppHandle, main: &tauri::WebviewWindow) ->
         .skip_taskbar(true)
         .visible(false)
         .resizable(false)
-        .owner(main)
+        .owner(&main)
         .map_err(|e| e.to_string())?
         .build()
         .map_err(|e| e.to_string())?;
     let _ = overlay.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
     sync_player_overlay(app);
     Ok(())
+}
+
+fn destroy_player_overlay(app: &tauri::AppHandle, expected_gen: Option<u64>) {
+    let state = app.state::<AppState>();
+    let _guard = state.overlay_lock.lock().unwrap();
+    if let Some(gen) = expected_gen {
+        if state.overlay_close_gen.load(Ordering::SeqCst) != gen {
+            return;
+        }
+    } else {
+        state.overlay_close_gen.fetch_add(1, Ordering::SeqCst);
+    }
+    if let Some(overlay) = app.get_webview_window("player-overlay") {
+        let _ = overlay.hide();
+        let _ = overlay.destroy();
+    }
+}
+
+fn schedule_overlay_destroy(app: &tauri::AppHandle) {
+    if app.get_webview_window("player-overlay").is_none() {
+        return;
+    }
+    let state = app.state::<AppState>();
+    let gen = state.overlay_close_gen.fetch_add(1, Ordering::SeqCst) + 1;
+    let close_gen = state.overlay_close_gen.clone();
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(OVERLAY_IDLE_DESTROY).await;
+        if close_gen.load(Ordering::SeqCst) != gen {
+            return;
+        }
+        if handle.state::<AppState>().overlay_movie.read().await.is_some() {
+            return;
+        }
+        destroy_player_overlay(&handle, Some(gen));
+    });
 }
 
 pub(crate) fn sync_player_overlay(app: &tauri::AppHandle) {
@@ -1884,14 +1993,22 @@ pub(crate) fn sync_player_overlay(app: &tauri::AppHandle) {
     // window lives, so the controls line up with the video even when the
     // undecorated frame adds hidden insets.
     if let Ok(pos) = main.inner_position() {
-        let _ = overlay.set_position(pos);
+        if overlay.outer_position().ok() != Some(pos) {
+            let _ = overlay.set_position(pos);
+        }
     }
     if let Ok(size) = main.inner_size() {
-        let _ = overlay.set_size(size);
+        if overlay.inner_size().ok() != Some(size) {
+            let _ = overlay.set_size(size);
+        }
     }
 }
 
 fn show_player_overlay(app: &tauri::AppHandle) {
+    if let Err(err) = ensure_player_overlay(app) {
+        eprintln!("player overlay: {err}");
+        return;
+    }
     sync_player_overlay(app);
     if let Some(overlay) = app.get_webview_window("player-overlay") {
         let _ = overlay.show();
@@ -1961,10 +2078,12 @@ fn seconds_to_ticks(seconds: f64) -> i64 {
 fn start_progress_loop(app: tauri::AppHandle, state: Arc<Player>, jellyfin: JellyfinClient) {
     tauri::async_runtime::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(10));
+        let mut last_addon_saved: Option<(String, i64)> = None;
         loop {
             interval.tick().await;
             let ctx = state.context.read().await.clone();
             let Some(ctx) = ctx else {
+                last_addon_saved = None;
                 // Idle too: Discord connects ahead of the first title (its handshake can take
                 // a minute) and follows the open profile's switch.
                 refresh_presence(&app).await;
@@ -1990,23 +2109,31 @@ fn start_progress_loop(app: tauri::AppHandle, state: Arc<Player>, jellyfin: Jell
                         .await;
                 }
                 PlaybackSource::Addon { entry } => {
-                    let uid = settings_user(&app, &app.state::<AppState>()).await;
-                    if let Some(uid) = uid {
-                        let _ = addons::upsert_progress(
-                            &app,
-                            &uid,
-                            addons::ResumeEntry {
+                    let rounded_sec = snap.time.round() as i64;
+                    let unchanged = last_addon_saved
+                        .as_ref()
+                        .is_some_and(|(k, t)| k == &entry.key && *t == rounded_sec);
+                    if !(snap.paused && unchanged) {
+                        let uid = settings_user(&app, &app.state::<AppState>()).await;
+                        if let Some(uid) = uid {
+                            let app_clone = app.clone();
+                            let resume_entry = addons::ResumeEntry {
                                 position_seconds: snap.time,
                                 duration_seconds: snap.duration,
                                 updated_ms: addons::now_ms(),
-                                ..entry
-                            },
-                        );
+                                ..entry.clone()
+                            };
+                            let _ = tokio::task::spawn_blocking(move || {
+                                let _ = addons::upsert_progress(&app_clone, &uid, resume_entry);
+                            })
+                            .await;
+                            last_addon_saved = Some((entry.key, rounded_sec));
+                        }
                     }
                 }
                 PlaybackSource::Live { .. } | PlaybackSource::Local { .. } => {}
             }
-            let _ = app.emit("player://state", snap);
+            let _ = app.emit_to("player-overlay", "player://state", snap);
             refresh_presence(&app).await;
         }
     });
@@ -2045,38 +2172,40 @@ async fn addon_urls(app: &tauri::AppHandle, state: &AppState) -> Vec<(String, bo
 #[tauri::command]
 async fn addons_all(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<Vec<AddonInfo>, String> {
     let prefs = addon_prefs(&app, &state).await;
-    let mut out = Vec::new();
+    let mut jobs: Vec<(String, bool, bool, bool)> = Vec::new();
     for url in &prefs.urls {
-        if let Ok(mut info) = state.addons.manifest(url, false).await {
-            info.enabled = !prefs.disabled.contains(url);
-            out.push(addons::polish_addon(info));
-        }
+        jobs.push((url.clone(), false, !prefs.disabled.contains(url), true));
     }
     // The built-ins stay listed while switched off, so they can be switched back on. The
     // free Peerflix only steps aside for a Peerflix manifest of the user's own.
     if !prefs.urls.iter().any(|u| addons::is_peerflix_url(u)) {
-        if let Ok(mut info) = state.addons.manifest(addons::PEERFLIX_URL, true).await {
-            info.enabled = prefs.peerflix;
-            out.push(addons::polish_addon(info));
-        }
+        jobs.push((addons::PEERFLIX_URL.to_string(), true, prefs.peerflix, true));
     }
     if !prefs.urls.iter().any(|u| u == addons::CINEMETA_URL) {
-        if let Ok(mut info) = state.addons.manifest(addons::CINEMETA_URL, true).await {
-            info.enabled = prefs.cinemeta;
-            out.push(info);
-        }
+        jobs.push((addons::CINEMETA_URL.to_string(), true, prefs.cinemeta, false));
     }
-    Ok(out)
+    let client = &state.addons;
+    let results = futures_util::future::join_all(jobs.into_iter().map(
+        |(url, builtin, enabled, polish)| async move {
+            let mut info = client.manifest(&url, builtin).await.ok()?;
+            info.enabled = enabled;
+            Some(if polish { addons::polish_addon(info) } else { info })
+        },
+    ))
+    .await;
+    Ok(results.into_iter().flatten().collect())
 }
 
 async fn loaded_addons(app: &tauri::AppHandle, state: &AppState) -> Vec<AddonInfo> {
-    let mut out = Vec::new();
-    for (url, builtin) in addon_urls(app, state).await {
-        if let Ok(info) = state.addons.manifest(&url, builtin).await {
-            out.push(addons::polish_addon(info));
-        }
-    }
-    out
+    let urls = addon_urls(app, state).await;
+    let client = &state.addons;
+    futures_util::future::join_all(urls.into_iter().map(|(url, builtin)| async move {
+        client.manifest(&url, builtin).await.ok().map(addons::polish_addon)
+    }))
+    .await
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 #[tauri::command]
@@ -2281,14 +2410,14 @@ async fn person_profile(
 ) -> Result<people::PersonProfile, String> {
     let mut profile = state.people.profile(&args).await?;
     if parental::current().is_some() {
-        let addons = loaded_addons(&app, &state).await;
+        let addons: Arc<[AddonInfo]> = Arc::from(loaded_addons(&app, &state).await);
         let gate = Arc::new(tokio::sync::Semaphore::new(8));
         let handles: Vec<_> = profile
             .credits
             .iter()
             .filter(|credit| !parental::is_adult_label(&credit.title))
             .map(|credit| {
-                let (client, addons, gate) = (Arc::clone(&state.addons), addons.clone(), Arc::clone(&gate));
+                let (client, addons, gate) = (Arc::clone(&state.addons), Arc::clone(&addons), Arc::clone(&gate));
                 let (kind, id) = (credit.kind.clone(), credit.imdb.clone());
                 tauri::async_runtime::spawn(async move {
                     let _permit = gate.acquire_owned().await.ok()?;
@@ -2932,57 +3061,6 @@ async fn player_multiview_audio(state: State<'_, AppState>, index: usize) -> Res
     state.player.multiview_audio(index).await
 }
 
-// ---- downloads ----
-
-/// Saves an online source (an addon stream) to the Downloads folder. The URL and the
-/// addon headers stay in Rust; the Jellyfin token is never attached.
-#[tauri::command]
-async fn download_stream(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    args: downloads::StartArgs,
-) -> Result<downloads::DownloadItem, String> {
-    state.downloads.start(&app, args)
-}
-
-#[tauri::command]
-async fn downloads_list(state: State<'_, AppState>) -> Result<Vec<downloads::DownloadItem>, String> {
-    Ok(state.downloads.list())
-}
-
-#[tauri::command]
-async fn download_cancel(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<(), String> {
-    state.downloads.cancel(&app, &id);
-    Ok(())
-}
-
-/// Drops the entry. A finished file stays on disk; a partial one is deleted.
-#[tauri::command]
-async fn download_remove(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<(), String> {
-    state.downloads.remove(&app, &id);
-    Ok(())
-}
-
-#[tauri::command]
-async fn downloads_clear(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    state.downloads.clear_finished(&app);
-    Ok(())
-}
-
-/// Opens the file in Explorer (selected), or its folder while it is still downloading.
-#[tauri::command]
-async fn download_reveal(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    state.downloads.reveal(&id)
-}
-
 // ---- discovery: custom lists, calendar, shuffle, recommendations ----
 
 /// Profile whose lists are being edited; unlike reads, writes need an active one.
@@ -3159,17 +3237,13 @@ pub fn run() {
             iptv_epg_channel,
             iptv_favorite,
             iptv_play,
-            download_stream,
-            downloads_list,
-            download_cancel,
-            download_remove,
-            downloads_clear,
-            download_reveal,
             player_start_url,
             player_start_file,
             player_pick_file,
             player_start,
             player_stop,
+            player_overlay_open,
+            player_overlay_current,
             player_toggle_pause,
             player_seek,
             player_set_volume,
@@ -3273,9 +3347,6 @@ pub fn run() {
                 eprintln!("store: {err}");
             }
             if let Some(window) = app.get_webview_window("main") {
-                if let Err(err) = create_player_overlay(&handle, &window) {
-                    eprintln!("player overlay: {err}");
-                }
                 let _ = state.player.attach_window(&window);
                 let player = state.player.clone();
                 let events = handle.clone();
@@ -3291,7 +3362,6 @@ pub fn run() {
                     }
                 });
             }
-            state.downloads.load(&handle);
             state.discord.spawn();
             account::start_sync_loop(handle.clone());
             start_reminder_loop(handle.clone());

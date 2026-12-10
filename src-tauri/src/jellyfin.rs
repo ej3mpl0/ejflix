@@ -449,15 +449,17 @@ impl JellyfinClient {
             .into_iter()
             .filter(|m| m.premiere_date.as_deref().is_some_and(|d| d.get(..19).unwrap_or(d) > now.as_str()))
             .collect();
+        let mut seen_ep: std::collections::HashSet<String> = episodes.iter().map(|m| m.id.clone()).collect();
         for episode in recent.unwrap_or_default() {
-            if !episodes.iter().any(|m| m.id == episode.id) {
+            if seen_ep.insert(episode.id.clone()) {
                 episodes.push(episode);
             }
         }
         episodes.retain(|m| m.kind == "Episode" && m.premiere_date.is_some() && m.season_number != Some(0));
+        let mut seen_followed: std::collections::HashSet<String> = std::collections::HashSet::new();
         let mut followed: Vec<String> = Vec::new();
         for id in [played, next_up, favorites].into_iter().flat_map(Result::unwrap_or_default) {
-            if !followed.contains(&id) {
+            if seen_followed.insert(id.clone()) {
                 followed.push(id);
             }
         }
@@ -471,6 +473,7 @@ impl JellyfinClient {
             return Ok(vec![]);
         }
         let value: Value = res.json().await.map_err(|e| e.to_string())?;
+        let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
         let mut out: Vec<String> = Vec::new();
         for item in value.get("Items").and_then(|v| v.as_array()).into_iter().flatten() {
             let id = match item.get("Type").and_then(|v| v.as_str()) {
@@ -478,7 +481,7 @@ impl JellyfinClient {
                 _ => item.get("SeriesId"),
             };
             if let Some(id) = id.and_then(|v| v.as_str()) {
-                if !out.iter().any(|known| known == id) {
+                if seen.insert(id) {
                     out.push(id.to_string());
                 }
             }
@@ -1208,6 +1211,9 @@ impl JellyfinClient {
         if !res.status().is_success() {
             return Err(format!("Imagen {}", res.status()));
         }
+        if res.content_length().is_some_and(|len| len > 12 * 1024 * 1024) {
+            return Err("Imagen demasiado grande".into());
+        }
         let content_type = res
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
@@ -1368,19 +1374,21 @@ impl JellyfinClient {
             .take(6)
             .collect();
 
-        let mut rows = Vec::new();
-        for (id, name) in genres {
-            let items = self
-                .items_query(&format!(
-                    "/Users/{}/Items?GenreIds={id}&IncludeItemTypes={item_type}&Recursive=true&Limit=18&SortBy=CommunityRating,SortName&SortOrder=Descending&Fields={fields}{parent}",
-                    session.user_id
-                ))
-                .await
-                .unwrap_or_default();
-            if !items.is_empty() {
-                rows.push(GenreRow { id, name, items });
+        let futures = genres.into_iter().map(|(id, name)| {
+            let path = format!(
+                "/Users/{}/Items?GenreIds={id}&IncludeItemTypes={item_type}&Recursive=true&Limit=18&SortBy=CommunityRating,SortName&SortOrder=Descending&Fields={fields}{parent}",
+                session.user_id
+            );
+            async move {
+                let items = self.items_query(&path).await.unwrap_or_default();
+                (!items.is_empty()).then_some(GenreRow { id, name, items })
             }
-        }
+        });
+        let rows = futures_util::future::join_all(futures)
+            .await
+            .into_iter()
+            .flatten()
+            .collect();
         Ok(rows)
     }
 
@@ -1394,8 +1402,8 @@ impl JellyfinClient {
         let items = value
             .get("Items")
             .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
         let mut movies = items
             .iter()
             .map(|v| self.map_item(&session, v))
@@ -1410,12 +1418,16 @@ impl JellyfinClient {
     /// season without a rating of its own is judged by its series' rating.
     async fn restrict(&self, session: &Session, rule: crate::parental::Rule, movies: &mut Vec<Movie>) {
         let missing: Vec<String> = {
-            let known = self.series_ratings.lock().map(|m| m.clone()).unwrap_or_default();
+            let known = self.series_ratings.lock().ok();
             let mut ids: Vec<String> = movies
                 .iter()
                 .filter(|m| m.official_rating.is_none())
-                .filter_map(|m| m.series_id.clone())
-                .filter(|id| valid_item_id(id) && !known.contains_key(id))
+                .filter_map(|m| m.series_id.as_deref())
+                .filter(|id| {
+                    valid_item_id(id)
+                        && !known.as_ref().is_some_and(|map| map.contains_key(*id))
+                })
+                .map(|id| id.to_string())
                 .collect();
             ids.sort();
             ids.dedup();
@@ -1433,6 +1445,9 @@ impl JellyfinClient {
             }
             let Ok(value) = res.json::<Value>().await else { continue };
             let Ok(mut ratings) = self.series_ratings.lock() else { continue };
+            if ratings.len() > 2048 {
+                ratings.clear();
+            }
             for id in chunk {
                 ratings.entry(id.clone()).or_insert(None);
             }
@@ -1447,14 +1462,21 @@ impl JellyfinClient {
                 }
             }
         }
-        let ratings = self.series_ratings.lock().map(|m| m.clone()).unwrap_or_default();
-        movies.retain(|m| {
-            let rating = m
-                .official_rating
-                .clone()
-                .or_else(|| m.series_id.as_ref().and_then(|id| ratings.get(id).cloned().flatten()));
-            rule.allows(rating.as_deref())
-        });
+        if let Ok(ratings) = self.series_ratings.lock() {
+            movies.retain(|m| {
+                let rating = m
+                    .official_rating
+                    .as_deref()
+                    .or_else(|| {
+                        m.series_id
+                            .as_deref()
+                            .and_then(|id| ratings.get(id).and_then(|r| r.as_deref()))
+                    });
+                rule.allows(rating)
+            });
+        } else {
+            movies.retain(|m| rule.allows(m.official_rating.as_deref()));
+        }
     }
 
     fn map_item(&self, session: &Session, value: &Value) -> Result<Movie, String> {
@@ -1463,27 +1485,23 @@ impl JellyfinClient {
             .and_then(|v| v.as_str())
             .ok_or("Ítem sin id")?
             .to_string();
-        let image_tags = value
-            .get("ImageTags")
-            .and_then(|v| v.as_object())
-            .cloned()
-            .unwrap_or_default();
+        let image_tags = value.get("ImageTags").and_then(|v| v.as_object());
         let backdrop_tags = value
             .get("BackdropImageTags")
             .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
         let user_data = value.get("UserData");
         let streams = value
             .get("MediaStreams")
             .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
         let sources = value
             .get("MediaSources")
             .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
         let media_sources: Vec<MediaSourceInfo> = sources
             .iter()
             .filter_map(|s| {
@@ -1512,8 +1530,8 @@ impl JellyfinClient {
         let people = value
             .get("People")
             .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
         let names_of = |kind: &str| -> Vec<String> {
             people
                 .iter()
@@ -1568,7 +1586,7 @@ impl JellyfinClient {
             .filter_map(|t| t.get("Url")?.as_str().map(|u| u.to_string()))
             .collect();
 
-        let (badges, video_label, audio_label, subtitle_labels) = quality_from_streams(&streams);
+        let (badges, video_label, audio_label, subtitle_labels) = quality_from_streams(streams);
         let trickplay = parse_trickplay(value.get("Trickplay"), media_source_id.as_deref());
         let chapters = parse_chapters(value.get("Chapters"));
 
@@ -1581,7 +1599,7 @@ impl JellyfinClient {
         let text = |name: &str| value.get(name).and_then(|v| v.as_str()).map(|s| s.to_string());
         let number = |name: &str| value.get(name).and_then(|v| v.as_i64()).map(|n| n as i32);
         let series_id = text("SeriesId");
-        let primary_tag = image_tags.get("Primary").and_then(|v| v.as_str());
+        let primary_tag = image_tags.and_then(|t| t.get("Primary")).and_then(|v| v.as_str());
         // Episodes: the series poster stands in as "poster"; their own Primary is a 16:9 still.
         let poster_url = match (is_episode, &series_id, text("SeriesPrimaryImageTag")) {
             (true, Some(sid), Some(tag)) => image_url(session, sid, "Primary", 400, Some(&tag)),
@@ -1602,7 +1620,13 @@ impl JellyfinClient {
                 let tag = tags.first()?.as_str()?;
                 image_url(session, &parent_id, "Backdrop", 1920, Some(tag))
             });
-        let logo_url = image_url(session, &id, "Logo", 600, image_tags.get("Logo").and_then(|v| v.as_str()))
+        let logo_url = image_url(
+            session,
+            &id,
+            "Logo",
+            600,
+            image_tags.and_then(|t| t.get("Logo")).and_then(|v| v.as_str()),
+        )
             .or_else(|| {
                 let parent_id = text("ParentLogoItemId")?;
                 let tag = text("ParentLogoImageTag")?;

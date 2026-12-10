@@ -13,6 +13,7 @@ import {
   removeSearchHistory,
 } from "../lib/search-history";
 import { PosterCard } from "../components/PosterCard";
+import { VirtualGrid } from "../components/VirtualGrid";
 import { Chip } from "../components/Chip";
 import { PosterGridItemsSkeleton } from "../components/Skeletons";
 import { metaToMovie } from "../lib/addons";
@@ -365,11 +366,18 @@ export function SearchPage({
                 ))}
               </div>
               {active ? (
-                <div className={grid}>
-                  {active.items.map((movie, i) => (
-                    <PosterCard key={movie.id} movie={movie} onOpen={onOpen} onPlay={onPlay} layout="grid" delay={i * 20} />
-                  ))}
-                </div>
+                <VirtualGrid
+                  items={active.items}
+                  getKey={(movie) => movie.id}
+                  minItemWidth="poster"
+                  gapX={14}
+                  gapY={14}
+                  aspectRatio={2 / 3}
+                  extraHeight={44}
+                  renderItem={(movie, i) => (
+                    <PosterCard movie={movie} onOpen={onOpen} onPlay={onPlay} layout="grid" delay={Math.min(i, 24) * 20} />
+                  )}
+                />
               ) : null}
             </section>
           ) : null}
@@ -436,11 +444,18 @@ export function SearchPage({
                 {t("myServer")}
                 <span className="text-[13px] font-normal text-dim tabular">{restResults.length}</span>
               </h2>
-              <div className={grid}>
-                {restResults.map((movie, i) => (
-                  <PosterCard key={movie.id} movie={movie} onOpen={open} onPlay={play} layout="grid" delay={i * 20} />
-                ))}
-              </div>
+              <VirtualGrid
+                items={restResults}
+                getKey={(movie) => movie.id}
+                minItemWidth="poster"
+                gapX={14}
+                gapY={14}
+                aspectRatio={2 / 3}
+                extraHeight={44}
+                renderItem={(movie, i) => (
+                  <PosterCard movie={movie} onOpen={open} onPlay={play} layout="grid" delay={Math.min(i, 24) * 20} />
+                )}
+              />
             </>
           ) : null}
           {restOnline.length ? (
@@ -450,11 +465,18 @@ export function SearchPage({
                 {t("online")}
                 <span className="text-[13px] font-normal text-dim tabular">{restOnline.length}</span>
               </h2>
-              <div className={grid}>
-                {restOnline.map((movie, i) => (
-                  <PosterCard key={movie.id} movie={movie} onOpen={open} onPlay={play} layout="grid" delay={i * 20} />
-                ))}
-              </div>
+              <VirtualGrid
+                items={restOnline}
+                getKey={(movie) => movie.id}
+                minItemWidth="poster"
+                gapX={14}
+                gapY={14}
+                aspectRatio={2 / 3}
+                extraHeight={44}
+                renderItem={(movie, i) => (
+                  <PosterCard movie={movie} onOpen={open} onPlay={play} layout="grid" delay={Math.min(i, 24) * 20} />
+                )}
+              />
             </>
           ) : null}
           {nothing ? (

@@ -94,6 +94,9 @@ type ListsContextValue = {
 };
 
 const ListsContext = createContext<ListsContextValue | null>(null);
+const ListPickerActionContext = createContext<((movie: Movie) => void) | null>(null);
+const EMPTY_LIST_IDS: string[] = [];
+const EMPTY_LIST_MOVIES: Movie[] = [];
 
 export function CustomListsProvider({
   version,
@@ -178,10 +181,23 @@ export function CustomListsProvider({
     }
   }, []);
 
-  const value = useMemo<ListsContextValue>(
-    () => ({
-      lists,
-      moviesOf: (list) =>
+  const listsByKey = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const list of lists) {
+      for (const item of list.items) {
+        const ids = map.get(item.key);
+        if (ids) ids.push(list.id);
+        else map.set(item.key, [list.id]);
+      }
+    }
+    return map;
+  }, [lists]);
+
+  const moviesByListId = useMemo(() => {
+    const map = new Map<string, Movie[]>();
+    for (const list of lists) {
+      map.set(
+        list.id,
         list.items.flatMap((item) => {
           // A restricted profile sees what the rest of the app lets it see: server items the
           // server filtered out stay hidden, and online entries (no rating) follow "hide unrated".
@@ -192,9 +208,18 @@ export function CustomListsProvider({
           }
           return [(item.itemId && resolved[item.itemId]) || snapshotMovie(item)];
         }),
+      );
+    }
+    return map;
+  }, [lists, resolved, asked, parental]);
+
+  const value = useMemo<ListsContextValue>(
+    () => ({
+      lists,
+      moviesOf: (list) => moviesByListId.get(list.id) ?? EMPTY_LIST_MOVIES,
       listsWith: (movie) => {
         const key = listKeyOf(movie);
-        return key ? lists.filter((list) => list.items.some((item) => item.key === key)).map((list) => list.id) : [];
+        return key ? (listsByKey.get(key) ?? EMPTY_LIST_IDS) : EMPTY_LIST_IDS;
       },
       create: async (name) => {
         const before = new Set(lists.map((list) => list.id));
@@ -215,14 +240,16 @@ export function CustomListsProvider({
       },
       openPicker: setPicker,
     }),
-    [lists, resolved, asked, parental, run],
+    [lists, listsByKey, moviesByListId, run],
   );
 
   return (
-    <ListsContext.Provider value={value}>
-      {children}
-      {picker ? <ListPickerDialog movie={picker} onClose={() => setPicker(null)} /> : null}
-    </ListsContext.Provider>
+    <ListPickerActionContext.Provider value={setPicker}>
+      <ListsContext.Provider value={value}>
+        {children}
+        {picker ? <ListPickerDialog movie={picker} onClose={() => setPicker(null)} /> : null}
+      </ListsContext.Provider>
+    </ListPickerActionContext.Provider>
   );
 }
 
@@ -230,4 +257,11 @@ export function useCustomLists(): ListsContextValue {
   const ctx = useContext(ListsContext);
   if (!ctx) throw new Error("useCustomLists requires CustomListsProvider");
   return ctx;
+}
+
+/** Stable `openPicker` action without subscribing to custom-list data updates. */
+export function useOpenListPicker(): (movie: Movie) => void {
+  const fn = useContext(ListPickerActionContext);
+  if (!fn) throw new Error("useOpenListPicker requires CustomListsProvider");
+  return fn;
 }

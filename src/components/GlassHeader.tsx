@@ -4,7 +4,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Logo } from "./Logo";
 import { WindowControls } from "./WindowControls";
 import { Avatar } from "./Avatar";
-import { DownloadsButton } from "./DownloadsButton";
 import type { Library } from "../lib/types";
 import { cn } from "../lib/format";
 import { useI18n } from "../lib/locale-context";
@@ -92,7 +91,6 @@ export function GlassHeader({
   onBack,
   onSwitchProfile,
   onLogout,
-  onPlayFile,
   actions,
 }: {
   userName: string;
@@ -119,9 +117,7 @@ export function GlassHeader({
   onBack?: () => void;
   onSwitchProfile: () => void;
   onLogout: () => void;
-  /** Plays a finished download in the local player. */
-  onPlayFile?: (path: string, title: string) => void;
-  /** Extra buttons before the downloads (the watch party). */
+  /** Extra buttons in the header (the watch party). */
   actions?: ReactNode;
 }) {
   const { t } = useI18n();
@@ -412,7 +408,6 @@ export function GlassHeader({
       </div>
       <div className="flex h-full items-center gap-1 pr-1">
         {actions}
-        <DownloadsButton onPlayFile={onPlayFile} />
         <form
           role="search"
           onSubmit={(e) => e.preventDefault()}

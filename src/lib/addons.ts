@@ -407,15 +407,6 @@ export function formatSize(bytes: number | null): string {
 
 // ---- reading AIOStreams-style stream labels ----
 
-/**
- * How a source reaches the player: `stream` plays straight from a torrent/debrid
- * link, `download` arrives as usenet and has to be fetched and cached first.
- */
-export type StreamKind = "stream" | "download";
-
-/** Addons whose results are NZBs rather than direct streams. */
-const USENET = /newznab|usenet|nzbhydra|nzbdav|prowlarr|altmount|easynews|sabnzbd|\bnzb\b/i;
-
 const RESOLUTION = /^(\d{3,4}p|4k|8k)$/i;
 
 /** `"[TB⚡] Peerflix 2160p"` split into the parts worth drawing. */
@@ -544,7 +535,6 @@ export function editionsOf(raw: string): string[] {
 /** A stream reduced to what the picker draws. */
 export type StreamView = {
   stream: AddonStream;
-  kind: StreamKind;
   label: StreamLabel;
   meta: StreamMeta;
   /** Just the title of the release: the technical part of it lives in `chips`. */
@@ -568,7 +558,6 @@ export function streamView(stream: AddonStream): StreamView {
   }
   return {
     stream,
-    kind: USENET.test(`${label.addon ?? ""} ${meta.indexer ?? ""}`) ? "download" : "stream",
     label,
     meta,
     title: cleanReleaseName(raw),

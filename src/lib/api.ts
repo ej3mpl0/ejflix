@@ -1,5 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+/** Coalesces simultaneous identical read IPCs (e.g. Home boot) without holding stale data. */
+const inFlight = new Map<string, Promise<unknown>>();
+function dedupInFlight<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const existing = inFlight.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+  const promise = fn().finally(() => {
+    if (inFlight.get(key) === promise) inFlight.delete(key);
+  });
+  inFlight.set(key, promise);
+  return promise;
+}
 import type {
   TorrentCacheInfo,
   TorrentResolved,
@@ -18,8 +30,6 @@ import type {
   ChannelPage,
   ChannelQuery,
   DiscordStatus,
-  DownloadItem,
-  DownloadRequest,
   EpgNow,
   IptvSource,
   IptvSourceInput,
@@ -116,7 +126,7 @@ export const api = {
   getMediaSegmentsExternal: (imdb: string, season: number, episode: number) =>
     invoke<MediaSegment[]>("get_media_segments_external", { imdb, season, episode }),
   // Stremio addons
-  addonsList: () => invoke<AddonInfo[]>("addons_list"),
+  addonsList: () => dedupInFlight("addons_list", () => invoke<AddonInfo[]>("addons_list")),
   /** Whitelisted mpv properties: sub-delay, audio-delay, sub-scale, sub-color, sub-background… */
   playerSetProp: (name: string, value: unknown) => invoke<void>("player_set_prop", { name, value }),
   playerProps: () => invoke<Record<string, unknown>>("player_props"),
@@ -134,7 +144,13 @@ export const api = {
     search?: string;
     genre?: string;
     skip?: number;
-  }) => invoke<AddonMeta[]>("addon_catalog", { args }),
+  }) =>
+    args.search
+      ? invoke<AddonMeta[]>("addon_catalog", { args })
+      : dedupInFlight(
+          `addon_catalog:${args.addonUrl}|${args.type}|${args.id}|${args.genre ?? ""}|${args.skip ?? 0}`,
+          () => invoke<AddonMeta[]>("addon_catalog", { args }),
+        ),
   addonMeta: (type: string, id: string) => invoke<AddonMetaFull>("addon_meta", { kind: type, id }),
   /** Overview and trailers of a title in `lang` (a TMDB tag), tried with each of its ids. */
   localizedInfo: (type: "movie" | "series", ids: string[], lang: string) =>
@@ -143,7 +159,7 @@ export const api = {
   addonMetas: (type: string, ids: string[]) => invoke<AddonMeta[]>("addon_metas", { args: { kind: type, ids } }),
   addonStreams: (type: string, id: string) =>
     invoke<AddonStream[]>("addon_streams", { kind: type, id }),
-  addonProgressList: () => invoke<ResumeEntry[]>("addon_progress_list"),
+  addonProgressList: () => dedupInFlight("addon_progress_list", () => invoke<ResumeEntry[]>("addon_progress_list")),
   addonProgressRemove: (key: string) => invoke<void>("addon_progress_remove", { key }),
   addonLibraryList: () => invoke<LibraryEntry[]>("addon_library_list"),
   /** Saves or clears "in my list" / "watched" for an online title; returns the whole list. */
@@ -201,7 +217,8 @@ export const api = {
     listen<string>("player://hotkey", (event) => handler(event.payload)),
   playerSetFullscreen: (fullscreen: boolean) =>
     invoke<void>("player_set_fullscreen", { fullscreen }),
-  openPlayer: (movie: Movie) => emit("player://open", movie),
+  openPlayer: (movie: Movie) => invoke<void>("player_overlay_open", { movie }),
+  playerOverlayCurrent: () => invoke<Movie | null>("player_overlay_current"),
   onPlayerOpen: (handler: (movie: Movie) => void): Promise<UnlistenFn> =>
     listen<Movie>("player://open", (event) => handler(event.payload)),
   /** Overlay → main: play this item next (next episode). */
@@ -252,17 +269,6 @@ export const api = {
   iptvMultiview: (ids: string[]) => invoke<{ state: PlayerState; ids: string[] }>("iptv_multiview", { ids }),
   /** Audio of the multi-view cell `index`. */
   playerMultiviewAudio: (index: number) => invoke<void>("player_multiview_audio", { index }),
-  // Downloads of online sources (Rust owns the files and the list)
-  downloadStream: (args: DownloadRequest) => invoke<DownloadItem>("download_stream", { args }),
-  downloadsList: () => invoke<DownloadItem[]>("downloads_list"),
-  downloadCancel: (id: string) => invoke<void>("download_cancel", { id }),
-  /** Drops the entry; a finished file stays on disk. */
-  downloadRemove: (id: string) => invoke<void>("download_remove", { id }),
-  downloadsClear: () => invoke<void>("downloads_clear"),
-  /** Shows the file in Explorer. */
-  downloadReveal: (id: string) => invoke<void>("download_reveal", { id }),
-  onDownloadsChanged: (handler: (items: DownloadItem[]) => void): Promise<UnlistenFn> =>
-    listen<DownloadItem[]>("downloads://changed", (event) => handler(event.payload)),
   updateInfo: () => invoke<{ current: string; showNotes: boolean }>("update_info"),
   updateCheck: (force = false) => invoke<UpdateCheck>("update_check", { force }),
   updatePrefs: () => invoke<UpdatePrefs>("update_prefs"),

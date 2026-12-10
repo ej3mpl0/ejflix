@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Compass, ListPlus, Plus } from "lucide-react";
-import type { CustomList, Movie } from "../lib/types";
+import type { Movie } from "../lib/types";
 import { useI18n } from "../lib/locale-context";
 import { useCustomLists } from "../lib/lists-context";
 import { useSeeAll } from "../lib/see-all-context";
 import { fieldClass } from "../lib/ui";
 import { cn } from "../lib/format";
 import { PosterCard } from "../components/PosterCard";
+import { VirtualGrid } from "../components/VirtualGrid";
 import { EmptyState } from "../components/EmptyState";
 import { ListActions } from "../components/ListActions";
 import { Pill } from "../components/Pill";
@@ -106,22 +107,33 @@ export function MyListPage({
   };
 
   // Server items cannot open without the server they came from.
-  const listMovies = (list: CustomList) => moviesOf(list).filter((movie) => hasServer || movie.external);
-  const current = lists.find((list) => list.id === shelf) ?? null;
-  const source = current ? listMovies(current) : items;
-  const isSeries = (movie: Movie) => movie.kind === "Series" || movie.kind === "Episode";
-  const counts = {
-    all: source.length,
-    movies: source.filter((movie) => !isSeries(movie)).length,
-    series: source.filter(isSeries).length,
-  };
-  const shown = source
-    .filter((movie) =>
+  const listMoviesMap = useMemo(() => {
+    const map = new Map<string, Movie[]>();
+    for (const list of lists) {
+      map.set(list.id, moviesOf(list).filter((movie) => hasServer || movie.external));
+    }
+    return map;
+  }, [lists, moviesOf, hasServer]);
+  const current = useMemo(() => lists.find((list) => list.id === shelf) ?? null, [lists, shelf]);
+  const source = useMemo(() => (current ? (listMoviesMap.get(current.id) ?? []) : items), [current, listMoviesMap, items]);
+  const counts = useMemo(() => {
+    let movies = 0;
+    let series = 0;
+    for (const movie of source) {
+      if (movie.kind === "Series" || movie.kind === "Episode") series += 1;
+      else movies += 1;
+    }
+    return { all: source.length, movies, series };
+  }, [source]);
+  const shown = useMemo(() => {
+    const isSeries = (movie: Movie) => movie.kind === "Series" || movie.kind === "Episode";
+    const list = source.filter((movie) =>
       kind === "movies" ? !isSeries(movie) : kind === "series" ? isSeries(movie) : kind === "unwatched" ? !flags(movie).played : true,
-    )
-    .slice();
-  if (order === "name") shown.sort((a, b) => a.name.localeCompare(b.name));
-  if (order === "year") shown.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+    );
+    if (order === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+    if (order === "year") list.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+    return list;
+  }, [source, kind, order, flags]);
 
   return (
     <div className="page-enter px-page pt-28 pb-16">
@@ -172,7 +184,7 @@ export function MyListPage({
           onSelect={() => setShelf("all")}
         />
         {lists.map((list) => {
-          const movies = listMovies(list);
+          const movies = listMoviesMap.get(list.id) ?? [];
           return (
             <Shelf
               key={list.id}
@@ -212,7 +224,7 @@ export function MyListPage({
           {current ? (
             <button
               type="button"
-              onClick={() => openSeeAll?.({ title: current.name, items: listMovies(current), listId: current.id })}
+              onClick={() => openSeeAll?.({ title: current.name, items: listMoviesMap.get(current.id) ?? [], listId: current.id })}
               className="text-[14px] font-semibold text-text hover:underline"
             >
               {t("manageList")}
@@ -233,11 +245,18 @@ export function MyListPage({
       </div>
 
       {shown.length ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(var(--poster-min),1fr))] gap-x-4 gap-y-2">
-          {shown.map((movie, i) => (
-            <PosterCard key={movie.id} movie={movie} onOpen={onOpen} onPlay={onPlay} layout="grid" delay={Math.min(i, 24) * 20} />
-          ))}
-        </div>
+        <VirtualGrid
+          items={shown}
+          getKey={(movie) => movie.id}
+          minItemWidth="poster"
+          gapX={16}
+          gapY={8}
+          aspectRatio={2 / 3}
+          extraHeight={44}
+          renderItem={(movie, i) => (
+            <PosterCard movie={movie} onOpen={onOpen} onPlay={onPlay} layout="grid" delay={Math.min(i, 24) * 20} />
+          )}
+        />
       ) : current ? (
         <EmptyState icon={<ListPlus size={26} />} title={t("emptyCustomList")} hint={t("noCustomListsHint")} />
       ) : (

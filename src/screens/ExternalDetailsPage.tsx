@@ -26,7 +26,7 @@ import { useUserData } from "../lib/userdata-context";
 import { TrailerBackdrop, TrailerMuteButton, type TrailerPhase } from "../components/TrailerBackdrop";
 import { useTrailerGate } from "../lib/trailer-autoplay";
 import { useLocalizedInfo } from "../lib/localized";
-import { useCustomLists } from "../lib/lists-context";
+import { useOpenListPicker } from "../lib/lists-context";
 import { startShuffle } from "../lib/play-queue";
 import { WatchTogetherButton } from "../components/PartyButton";
 import { ProgressTrack } from "../components/ProgressTrack";
@@ -74,10 +74,11 @@ export function ExternalDetailsPage({
   const [showTrailer, setShowTrailer] = useState(false);
   const [markingSeason, setMarkingSeason] = useState(false);
   const { setPlayed, flags } = useUserData();
-  const { openPicker } = useCustomLists();
+  const openPicker = useOpenListPicker();
   const [shuffling, setShuffling] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const movie = meta ? metaFullToMovie(meta) : seed;
+  const parallax = useRef<HTMLDivElement>(null);
+  const movie = useMemo(() => (meta ? metaFullToMovie(meta) : seed), [meta, seed]);
   const tint = useDominantColor(movie?.backdropUrl);
   const tintValue = settings.appearance.amoled ? null : tint;
   const trailerGate = useTrailerGate();
@@ -125,6 +126,34 @@ export function ExternalDetailsPage({
     for (const v of videos) set.add(v.season ?? 0);
     return [...set].sort((a, b) => (a === 0 ? Infinity : a) - (b === 0 ? Infinity : b));
   }, [videos]);
+  const progressByKey = useMemo(() => {
+    const map = new Map<string, ResumeEntry>();
+    for (const entry of progress) map.set(entry.key, entry);
+    return map;
+  }, [progress]);
+  const seasonCounts = useMemo(() => {
+    const total = new Map<number, number>();
+    const unplayed = new Map<number, number>();
+    if (!meta) return { total, unplayed };
+    const now = Date.now();
+    for (const v of videos) {
+      const s = v.season ?? 0;
+      total.set(s, (total.get(s) ?? 0) + 1);
+      const aired = v.released ? Date.parse(v.released) : NaN;
+      if ((!Number.isFinite(aired) || aired <= now) && !flags(videoToMovie(meta, v)).played) {
+        unplayed.set(s, (unplayed.get(s) ?? 0) + 1);
+      }
+    }
+    return { total, unplayed };
+  }, [meta, videos, flags]);
+  const releaseFormat = useMemo(
+    () => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }),
+    [locale],
+  );
+  const episodes = useMemo(
+    () => (meta && season != null ? videos.filter((v) => (v.season ?? 0) === season) : []),
+    [meta, videos, season],
+  );
   const isSeries = ext?.type === "series" && videos.length > 0;
 
   const startVideo = useMemo(() => {
@@ -188,7 +217,6 @@ export function ExternalDetailsPage({
 
   // Addons send release dates as UTC midnight: read them in UTC, or west of Greenwich
   // every episode would come out a day early.
-  const releaseFormat = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const releaseLabel = (iso: string) => {
     const date = new Date(iso);
     return Number.isNaN(date.getTime()) ? iso.slice(0, 10) : releaseFormat.format(date);
@@ -196,7 +224,7 @@ export function ExternalDetailsPage({
 
   /** Where a name was clicked: its IMDb id picks the right person among namesakes. */
   const from = { imdb: ext.imdb ?? (ext.metaId.startsWith("tt") ? ext.metaId : null), title: movie.name };
-  const positionOf = (videoId: string) => progress.find((p) => p.key === videoId) ?? null;
+  const positionOf = (videoId: string) => progressByKey.get(videoId) ?? null;
   const withPosition = (item: Movie): Movie => {
     const entry = positionOf(item.external?.videoId ?? "");
     return entry ? { ...item, playbackPositionTicks: Math.round(entry.positionSeconds * 10_000_000) } : item;
@@ -219,7 +247,6 @@ export function ExternalDetailsPage({
   const trailer = localized === undefined ? null : playableTrailer(localized?.trailers ?? []) ?? playableTrailer(movie.remoteTrailers);
   const overview = localized?.overview ?? movie.overview;
   const resumes = Boolean(startItem && startItem.playbackPositionTicks > 0);
-  const episodes = meta && season != null ? videos.filter((v) => (v.season ?? 0) === season) : [];
   /** Play all starts at the first regular episode; the usual chaining carries on from there. */
   const firstVideo = videos.find((v) => (v.season ?? 0) !== 0) ?? videos[0] ?? null;
   const shuffle = () => {
@@ -231,16 +258,6 @@ export function ExternalDetailsPage({
       })
       .catch(() => undefined)
       .finally(() => setShuffling(false));
-  };
-  /** Aired episodes of a season not ticked off yet (for the season chips). */
-  const unplayedIn = (s: number): number => {
-    if (!meta) return 0;
-    const now = Date.now();
-    return videos.filter((v) => {
-      if ((v.season ?? 0) !== s) return false;
-      const aired = v.released ? Date.parse(v.released) : NaN;
-      return (!Number.isFinite(aired) || aired <= now) && !flags(videoToMovie(meta, v)).played;
-    }).length;
   };
 
   return (
@@ -258,7 +275,10 @@ export function ExternalDetailsPage({
         className="absolute inset-0 overflow-y-auto"
         onScroll={(e) => {
           const y = e.currentTarget.scrollTop;
-          root.current?.style.setProperty("--scroll-y", String(y));
+          if (parallax.current) {
+            const clamped = Math.min(y, 900);
+            parallax.current.style.transform = clamped > 0 ? `translate3d(0, ${clamped * 0.5}px, 0)` : "";
+          }
           onScrolled?.(y > 24);
         }}
       >
@@ -266,7 +286,7 @@ export function ExternalDetailsPage({
           <>
             {/* Grows with its content instead of clipping it on a short window. */}
             <section className="relative flex min-h-[max(72vh,520px)] w-full items-end overflow-hidden">
-              <div className="absolute inset-0 will-change-transform" style={{ transform: "translateY(calc(var(--scroll-y, 0) * 0.5px))" }}>
+              <div ref={parallax} className="absolute inset-0 will-change-transform">
                 {movie.backdropUrl ? (
                   <img src={movie.backdropUrl} alt="" className="fade-in absolute inset-0 h-full w-full scale-[1.08] object-cover" />
                 ) : (
@@ -406,8 +426,8 @@ export function ExternalDetailsPage({
                       seasons={seasons.map((s) => ({
                         id: String(s),
                         name: s === 0 ? t("specials") : t("seasonNumber", { n: s }),
-                        childCount: videos.filter((v) => (v.season ?? 0) === s).length,
-                        unplayedCount: unplayedIn(s),
+                        childCount: seasonCounts.total.get(s) ?? 0,
+                        unplayedCount: seasonCounts.unplayed.get(s) ?? 0,
                       }))}
                       value={season == null ? null : String(season)}
                       onChange={(id) => setSeason(Number(id))}
@@ -429,7 +449,7 @@ export function ExternalDetailsPage({
                             className="group/ep flex w-full items-start gap-4 rounded-xl p-2 text-left transition-colors duration-150 hover:bg-white/5"
                           >
                             <div className="img-outline relative aspect-video w-[200px] shrink-0 overflow-hidden rounded-poster bg-panel">
-                              {video.thumbnail ? <img src={video.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}
+                              {video.thumbnail ? <img src={video.thumbnail} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : null}
                               <div className="absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity duration-150 group-hover/ep:opacity-100">
                                 <span className="grid h-10 w-10 place-items-center rounded-full bg-white/90 text-black">
                                   <Play size={18} fill="currentColor" className="translate-x-px" />

@@ -1,34 +1,47 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Welcome } from "./screens/Welcome";
-import { Login } from "./screens/Login";
-import { Profiles } from "./screens/Profiles";
-import { Home } from "./screens/Home";
-import { Player } from "./screens/Player";
-import { AccountStep } from "./screens/AccountStep";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ToastStack } from "./components/Toast";
 import { Mark } from "./components/Mark";
 import { OnboardingFrame, StepHeading } from "./components/onboarding/OnboardingFrame";
 import { PosterWall } from "./components/onboarding/Visuals";
-import { UpdateModal } from "./components/UpdateModal";
-import { UpdateAvailableModal } from "./components/UpdateAvailableModal";
-import { ProfileForm } from "./components/ProfileForm";
 import { SettingsProvider, useSettings } from "./lib/settings-context";
 import { UserDataProvider } from "./lib/userdata-context";
 import { UpdateProvider, useUpdate } from "./lib/update-context";
-import { DownloadsProvider } from "./lib/downloads-context";
 import { api } from "./lib/api";
 import { useI18n } from "./lib/locale-context";
 import { errorText } from "./lib/errors";
 import type { AccountStatus, Movie, SavedServer, Session, Toast } from "./lib/types";
-import { SetupStep } from "./screens/SetupStep";
 import { ReminderAlerts } from "./components/ReminderAlerts";
 import { channelToMovie, reminderChannel } from "./lib/iptv";
+
+const Welcome = lazy(() => import("./screens/Welcome").then((m) => ({ default: m.Welcome })));
+const Login = lazy(() => import("./screens/Login").then((m) => ({ default: m.Login })));
+const Profiles = lazy(() => import("./screens/Profiles").then((m) => ({ default: m.Profiles })));
+const Home = lazy(() => import("./screens/Home").then((m) => ({ default: m.Home })));
+const EnginePlayer = lazy(() => import("./screens/EnginePlayer").then((m) => ({ default: m.EnginePlayer })));
+const AccountStep = lazy(() => import("./screens/AccountStep").then((m) => ({ default: m.AccountStep })));
+const SetupStep = lazy(() => import("./screens/SetupStep").then((m) => ({ default: m.SetupStep })));
+const UpdateModal = lazy(() => import("./components/UpdateModal").then((m) => ({ default: m.UpdateModal })));
+const UpdateAvailableModal = lazy(() =>
+  import("./components/UpdateAvailableModal").then((m) => ({ default: m.UpdateAvailableModal })),
+);
+const ProfileForm = lazy(() => import("./components/ProfileForm").then((m) => ({ default: m.ProfileForm })));
 
 /** Screens shown while there is no session. */
 type Gate = "welcome" | "login" | "profiles" | "create";
 
 /** What stands between a fresh session and Home: the account offer, or its second factor. */
 type AccountGate = "checking" | "none" | "intro" | "mfa";
+
+/** Isolates `useUpdate()` subscription so download progress ticks do not re-render AppInner/Home. */
+function UpdateAvailableGate({ blocked }: { blocked: boolean }) {
+  const { modalOpen } = useUpdate();
+  if (!modalOpen || blocked) return null;
+  return (
+    <Suspense fallback={null}>
+      <UpdateAvailableModal />
+    </Suspense>
+  );
+}
 
 /**
  * First-run setup (torrents, Peerflix, addon import) of a profile that has not been through it.
@@ -40,7 +53,11 @@ function SetupGate({ enabled, children }: { enabled: boolean; children: (showing
   const showing = enabled && ready && !closed && !settings.onboarding.setupDone;
   return (
     <>
-      {showing ? <SetupStep onDone={() => setClosed(true)} /> : null}
+      {showing ? (
+        <Suspense fallback={null}>
+          <SetupStep onDone={() => setClosed(true)} />
+        </Suspense>
+      ) : null}
       {children(showing)}
     </>
   );
@@ -56,7 +73,6 @@ export default function App() {
 
 function AppInner() {
   const { t } = useI18n();
-  const { modalOpen: updateAvailable } = useUpdate();
   const [boot, setBoot] = useState(true);
   const [server, setServer] = useState<SavedServer | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -128,21 +144,24 @@ function AppInner() {
     };
   }, [session?.userId]);
 
-  const dismissToast = (id: number) => setToasts((list) => list.filter((item) => item.id !== id));
+  const dismissToast = useCallback((id: number) => setToasts((list) => list.filter((item) => item.id !== id)), []);
 
-  const toast = (message: string, action?: { label: string; run: () => void }) => {
-    toastSeq.current += 1;
-    const id = toastSeq.current;
-    setToasts((list) => [...list, { id, message, action }]);
-    // A toast with an action stays long enough to reach it.
-    window.setTimeout(() => dismissToast(id), action ? 7000 : 3200);
-  };
+  const toast = useCallback(
+    (message: string, action?: { label: string; run: () => void }) => {
+      toastSeq.current += 1;
+      const id = toastSeq.current;
+      setToasts((list) => [...list, { id, message, action }]);
+      // A toast with an action stays long enough to reach it.
+      window.setTimeout(() => dismissToast(id), action ? 7000 : 3200);
+    },
+    [dismissToast],
+  );
 
-  const stopPlaying = () => {
+  const stopPlaying = useCallback(() => {
     setPlaying(null);
     // Continue-watching progress changed: refresh Home in the background.
     setHomeRefresh((n) => n + 1);
-  };
+  }, []);
 
   useEffect(() => {
     document.body.classList.add("opaque");
@@ -171,21 +190,21 @@ function AppInner() {
       void exit.then((fn) => fn());
       void next.then((fn) => fn());
     };
-  }, []);
+  }, [stopPlaying]);
 
-  const closeUpdate = () => {
+  const closeUpdate = useCallback(() => {
     setUpdateVersion(null);
     void api.dismissUpdate();
-  };
+  }, []);
 
-  const switchProfile = async () => {
+  const switchProfile = useCallback(async () => {
     await api.logout();
     setPlaying(null);
     setSession(null);
     setGate("profiles");
-  };
+  }, []);
 
-  const logoutServer = async () => {
+  const logoutServer = useCallback(async () => {
     await api.logoutServer();
     setPlaying(null);
     setSession(null);
@@ -193,7 +212,27 @@ function AppInner() {
     const locals = await api.localProfilesList().catch(() => []);
     setHasLocal(locals.length > 0);
     setGate(locals.length ? "profiles" : "welcome");
-  };
+  }, []);
+
+  const handleSessionChange = useCallback((next: Session) => {
+    setSession(next);
+    void api.savedServer().then(setServer).catch(() => undefined);
+    setHomeRefresh((n) => n + 1);
+  }, []);
+
+  const handleSwitchProfile = useCallback(() => void switchProfile(), [switchProfile]);
+  const handleLogout = useCallback(() => void logoutServer(), [logoutServer]);
+  const handlePlayError = useCallback(
+    (message: string) => {
+      toast(message);
+      setPlayFailed((n) => n + 1);
+    },
+    [toast],
+  );
+  const handleReminderWatch = useCallback(
+    (reminder: Parameters<typeof reminderChannel>[0]) => setPlaying(channelToMovie(reminderChannel(reminder), "")),
+    [],
+  );
 
   if (boot) {
     // The one moment the user does not trigger: the dot of the j lights up while we load.
@@ -209,61 +248,54 @@ function AppInner() {
       <>
         <SettingsProvider key={session.userId} userId={session.userId} migrate onError={toast}>
           <UserDataProvider onError={toast}>
-            <DownloadsProvider onToast={toast}>
-              {accountGate === "intro" || accountGate === "mfa" ? (
-                <AccountStep
-                  mode={accountGate}
-                  onDone={(reason) => {
-                    if (reason === "later" && accountGate === "mfa") mfaLater.current = true;
-                    setAccountGate("none");
-                  }}
-                  onToast={toast}
-                />
+            {accountGate === "intro" || accountGate === "mfa" ? (
+                <Suspense fallback={null}>
+                  <AccountStep
+                    mode={accountGate}
+                    onDone={(reason) => {
+                      if (reason === "later" && accountGate === "mfa") mfaLater.current = true;
+                      setAccountGate("none");
+                    }}
+                    onToast={toast}
+                  />
+                </Suspense>
               ) : null}
               {/* Home stays mounted while playing so the view and scroll survive the trip. */}
               <SetupGate enabled={accountGate === "none"}>
                 {(setupShowing) => (
-                  <Home
-                    session={session}
-                    server={server}
-                    version={version}
-                    hidden={playing != null || accountGate !== "none" || setupShowing}
-                    refreshToken={homeRefresh}
-                    playFailed={playFailed}
-                    onPlay={setPlaying}
-                    onToast={toast}
-                    onSessionChange={(next) => {
-                      setSession(next);
-                      void api.savedServer().then(setServer).catch(() => undefined);
-                      setHomeRefresh((n) => n + 1);
-                    }}
-                    onSwitchProfile={() => void switchProfile()}
-                    onLogout={() => void logoutServer()}
-                  />
+                  <Suspense fallback={<div className="h-full bg-base" />}>
+                    <Home
+                      session={session}
+                      server={server}
+                      version={version}
+                      hidden={playing != null || accountGate !== "none" || setupShowing}
+                      refreshToken={homeRefresh}
+                      playFailed={playFailed}
+                      onPlay={setPlaying}
+                      onToast={toast}
+                      onSessionChange={handleSessionChange}
+                      onSwitchProfile={handleSwitchProfile}
+                      onLogout={handleLogout}
+                    />
+                  </Suspense>
                 )}
               </SetupGate>
               {playing ? (
-                <Player
-                  movie={playing}
-                  mode="engine"
-                  onExit={stopPlaying}
-                  onError={(message) => {
-                    toast(message);
-                    setPlayFailed((n) => n + 1);
-                  }}
-                />
+                <Suspense fallback={null}>
+                  <EnginePlayer movie={playing} onExit={stopPlaying} onError={handlePlayError} />
+                </Suspense>
               ) : null}
               {/* Programme reminders; the player overlay shows its own while watching. */}
-              <ReminderAlerts
-                enabled={!playing && accountGate === "none"}
-                onWatch={(reminder) => setPlaying(channelToMovie(reminderChannel(reminder), ""))}
-              />
-            </DownloadsProvider>
+              <ReminderAlerts enabled={!playing && accountGate === "none"} onWatch={handleReminderWatch} />
           </UserDataProvider>
         </SettingsProvider>
-        {updateVersion ? <UpdateModal version={updateVersion} onClose={closeUpdate} /> : null}
+        {updateVersion ? (
+          <Suspense fallback={null}>
+            <UpdateModal version={updateVersion} onClose={closeUpdate} />
+          </Suspense>
+        ) : null}
         {/* New release on GitHub: never over the "what's new" card nor while watching. */}
-        {updateAvailable && !updateVersion && !playing ? <UpdateAvailableModal /> : null}
+        <UpdateAvailableGate blocked={Boolean(updateVersion) || Boolean(playing)} />
         <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </>
     );
@@ -273,24 +305,25 @@ function AppInner() {
 
   return (
     <SettingsProvider userId={null}>
-      {gate === "welcome" ? (
-        <Welcome onServer={() => setGate("login")} onOnline={() => setGate("create")} />
-      ) : gate === "login" ? (
-        <Login
-          onConnected={(next) => {
-            setServer(next);
-            setGate("profiles");
-          }}
-          onSignedIn={(next) => {
-            void api.savedServer().then(setServer).catch(() => undefined);
-            setSession(next);
-          }}
-          onBack={() => setGate(backFromLogin)}
-        />
-      ) : gate === "create" ? (
-        <OnboardingFrame step={2} visual={<PosterWall />}>
-          <div className="max-w-[460px]">
-            <StepHeading title={t("newProfileTitle")} text={t("optionOnlineHint")} />
+      <Suspense fallback={<div className="h-full bg-base" />}>
+        {gate === "welcome" ? (
+          <Welcome onServer={() => setGate("login")} onOnline={() => setGate("create")} />
+        ) : gate === "login" ? (
+          <Login
+            onConnected={(next) => {
+              setServer(next);
+              setGate("profiles");
+            }}
+            onSignedIn={(next) => {
+              void api.savedServer().then(setServer).catch(() => undefined);
+              setSession(next);
+            }}
+            onBack={() => setGate(backFromLogin)}
+          />
+        ) : gate === "create" ? (
+          <OnboardingFrame step={2} visual={<PosterWall />}>
+            <div className="max-w-[460px]">
+              <StepHeading title={t("newProfileTitle")} text={t("optionOnlineHint")} />
               <ProfileForm
                 onCancel={() => setGate(backFromLogin)}
                 onSaved={(profile, pin) => {
@@ -304,18 +337,23 @@ function AppInner() {
                     });
                 }}
               />
-          </div>
-        </OnboardingFrame>
-      ) : (
-        <Profiles
-          server={server}
-          onReady={setSession}
-          onChangeServer={() => void logoutServer()}
-          onConnectServer={() => setGate("login")}
-        />
-      )}
-      {updateVersion ? <UpdateModal version={updateVersion} onClose={closeUpdate} /> : null}
-      {updateAvailable && !updateVersion ? <UpdateAvailableModal /> : null}
+            </div>
+          </OnboardingFrame>
+        ) : (
+          <Profiles
+            server={server}
+            onReady={setSession}
+            onChangeServer={handleLogout}
+            onConnectServer={() => setGate("login")}
+          />
+        )}
+      </Suspense>
+      {updateVersion ? (
+        <Suspense fallback={null}>
+          <UpdateModal version={updateVersion} onClose={closeUpdate} />
+        </Suspense>
+      ) : null}
+      <UpdateAvailableGate blocked={Boolean(updateVersion)} />
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </SettingsProvider>
   );

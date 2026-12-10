@@ -148,10 +148,6 @@ fn asset_digest(assets: &[serde_json::Value], name: &str) -> Option<String> {
     (hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then_some(hex)
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    crate::protect::to_hex(&Sha256::digest(bytes))
-}
-
 impl Updater {
     pub fn new(current: String) -> Self {
         let http = reqwest::Client::builder()
@@ -292,31 +288,50 @@ impl Updater {
         }
         // Already downloaded and complete (and, when GitHub gives a digest, intact): reuse it.
         if let (Ok(meta), Some(size)) = (std::fs::metadata(&path), check.asset_size) {
-            let intact = match &check.asset_sha256 {
-                Some(expected) => std::fs::read(&path).is_ok_and(|bytes| &sha256_hex(&bytes) == expected),
-                None => true,
-            };
-            if meta.len() == size && intact {
-                let _ = app.emit(PROGRESS_EVENT, serde_json::json!({ "received": size, "total": size }));
-                return Ok(Downloaded { path: path.to_string_lossy().into_owned(), size });
+            if meta.len() == size {
+                let intact = match &check.asset_sha256 {
+                    Some(expected) => {
+                        let p = path.clone();
+                        let expected = expected.clone();
+                        tokio::task::spawn_blocking(move || {
+                            use std::io::Read;
+                            let Ok(file) = std::fs::File::open(&p) else { return false };
+                            let mut reader = std::io::BufReader::with_capacity(64 * 1024, file);
+                            let mut hasher = Sha256::new();
+                            let mut buf = [0u8; 64 * 1024];
+                            loop {
+                                match reader.read(&mut buf) {
+                                    Ok(0) => break,
+                                    Ok(n) => hasher.update(&buf[..n]),
+                                    Err(_) => return false,
+                                }
+                            }
+                            crate::protect::to_hex(&hasher.finalize()) == expected
+                        })
+                        .await
+                        .unwrap_or(false)
+                    }
+                    None => true,
+                };
+                if intact {
+                    let _ = app.emit(PROGRESS_EVENT, serde_json::json!({ "received": size, "total": size }));
+                    return Ok(Downloaded { path: path.to_string_lossy().into_owned(), size });
+                }
             }
         }
         let partial = path.with_extension("part");
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(600))
-            .connect_timeout(Duration::from_secs(15))
-            .user_agent(format!("ejFlix/{}", self.current))
-            .build()
-            .map_err(|e| e.to_string())?;
-        let mut resp = client
+        let mut resp = self
+            .http
             .get(&url)
+            .timeout(Duration::from_secs(600))
             .send()
             .await
             .map_err(|e| e.to_string())?
             .error_for_status()
             .map_err(|e| e.to_string())?;
         let total = resp.content_length().or(check.asset_size).unwrap_or(0);
-        let mut file = std::fs::File::create(&partial).map_err(|e| e.to_string())?;
+        let raw_file = std::fs::File::create(&partial).map_err(|e| e.to_string())?;
+        let mut file = std::io::BufWriter::with_capacity(256 * 1024, raw_file);
         let mut received: u64 = 0;
         let mut hasher = Sha256::new();
         let mut last_emit = Instant::now() - Duration::from_secs(1);

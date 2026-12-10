@@ -206,10 +206,23 @@ export function UserDataProvider({
     [setPlayed],
   );
 
+  const clearOverrides = useCallback(() => setOverrides({}), []);
+
+  const libraryByKey = useMemo(() => {
+    const map = new Map<string, LibraryEntry>();
+    for (const entry of library) map.set(entry.key, entry);
+    return map;
+  }, [library]);
+
+  const onlineList = useMemo(
+    () => library.filter((entry) => entry.saved).map(libraryToMovie),
+    [library],
+  );
+
   const value = useMemo<UserDataContextValue>(
     () => ({
       flags: (movie) => {
-        const entry = movie.external ? library.find((e) => e.key === movie.external?.videoId) : null;
+        const entry = movie.external ? libraryByKey.get(movie.external.videoId) ?? null : null;
         return {
           favorite: entry ? entry.saved : movie.favorite,
           played: entry ? entry.watched : movie.played,
@@ -224,10 +237,10 @@ export function UserDataProvider({
       removeProgress,
       pending: (id) => pendingIds.has(id),
       version,
-      clearOverrides: () => setOverrides({}),
-      onlineList: library.filter((entry) => entry.saved).map(libraryToMovie),
+      clearOverrides,
+      onlineList,
     }),
-    [overrides, pendingIds, version, setFavorite, setPlayed, removeProgress, library],
+    [overrides, pendingIds, version, setFavorite, setPlayed, removeProgress, clearOverrides, libraryByKey, onlineList],
   );
 
   // Custom lists live next to My list: same profile, same lifetime.

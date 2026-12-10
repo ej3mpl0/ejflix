@@ -8,6 +8,7 @@ import { useCustomLists } from "../lib/lists-context";
 import { fieldClass } from "../lib/ui";
 import { cn } from "../lib/format";
 import { PosterCard } from "../components/PosterCard";
+import { VirtualGrid } from "../components/VirtualGrid";
 import { LoadMoreButton } from "../components/LoadMoreButton";
 import { ListActions } from "../components/ListActions";
 import { ConfirmButton } from "../components/ConfirmButton";
@@ -151,10 +152,17 @@ export function SeeAllPage({
           {list && !shown.length ? (
             <EmptyState title={t("emptyCustomList")} hint={t("emptyCustomListHint")} />
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(var(--poster-min),1fr))] gap-rail">
-              {shown.map((movie, i) => (
+            <VirtualGrid
+              items={shown}
+              getKey={(movie) => movie.id}
+              minItemWidth="poster"
+              gapX={14}
+              gapY={14}
+              aspectRatio={2 / 3}
+              extraHeight={44}
+              trailing={loading && !list ? <PosterGridItemsSkeleton count={6} titles /> : null}
+              renderItem={(movie, i) => (
                 <PosterCard
-                  key={movie.id}
                   movie={movie}
                   onOpen={onOpen}
                   onPlay={onPlay}
@@ -173,10 +181,8 @@ export function SeeAllPage({
                       : undefined
                   }
                 />
-              ))}
-              {/* The next page's slots, so the grid grows in place instead of jumping. */}
-              {loading && !list ? <PosterGridItemsSkeleton count={6} titles /> : null}
-            </div>
+              )}
+            />
           )}
           {!done && !list ? <LoadMoreButton loading={loading} onLoad={() => void more()} /> : null}
         </div>

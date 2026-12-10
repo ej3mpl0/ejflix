@@ -40,49 +40,68 @@ function activeLayer(): HTMLElement {
   return dialogs[dialogs.length - 1] ?? document.body;
 }
 
-function usable(el: HTMLElement): boolean {
-  if (el.closest('[inert], [aria-hidden="true"]')) return false;
-  const rect = el.getBoundingClientRect();
-  if (rect.width < 2 || rect.height < 2) return false;
-  const style = getComputedStyle(el);
-  if (style.visibility === "hidden" || style.pointerEvents === "none") return false;
-  // The header slides away while a details page is up; its buttons are still in the DOM.
+type Candidate = { el: HTMLElement; rect: DOMRect };
+
+function usableRect(el: HTMLElement, hiddenHeaders: WeakSet<Element>): DOMRect | null {
+  if (el.closest('[inert], [aria-hidden="true"]')) return null;
   const header = el.closest("header");
-  if (header && header.getBoundingClientRect().bottom <= 1) return false;
-  return true;
+  if (header && hiddenHeaders.has(header)) return null;
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return null;
+  const style = getComputedStyle(el);
+  if (style.visibility === "hidden" || style.pointerEvents === "none") return null;
+  return rect;
 }
 
 /**
  * Focus targets of a layer. A poster card counts once (its main button), and a focusable
  * container (the hero carousel) gives way to the controls inside it.
  */
-function candidates(layer: HTMLElement): HTMLElement[] {
-  const all = [...layer.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(usable);
-  const out: HTMLElement[] = [];
+function candidates(layer: HTMLElement): Candidate[] {
+  // Check header visibility once instead of measuring header rect per focusable element.
+  const hiddenHeaders = new WeakSet<Element>();
+  for (const header of layer.querySelectorAll("header")) {
+    if (header.getBoundingClientRect().bottom <= 1) hiddenHeaders.add(header);
+  }
+  const raw = layer.querySelectorAll<HTMLElement>(FOCUSABLE);
   const seenPosters = new Set<Element>();
-  for (const el of all) {
+  const prelim: Candidate[] = [];
+  const prelimSet = new Set<HTMLElement>();
+  for (const el of raw) {
     const poster = el.closest("[data-poster]");
+    let target = el;
     if (poster) {
       if (seenPosters.has(poster)) continue;
       seenPosters.add(poster);
-      out.push(poster.querySelector<HTMLElement>("button, a[href]") ?? el);
-      continue;
+      target = poster.querySelector<HTMLElement>("button, a[href]") ?? el;
     }
-    if (all.some((other) => other !== el && el.contains(other))) continue;
-    out.push(el);
+    if (prelimSet.has(target)) continue;
+    const rect = usableRect(target, hiddenHeaders);
+    if (!rect) continue;
+    prelimSet.add(target);
+    prelim.push({ el: target, rect });
   }
-  return out;
+  // Drop containers that wrap another focusable candidate in O(N * depth) instead of O(N^2).
+  const containers = new Set<HTMLElement>();
+  for (const { el } of prelim) {
+    let parent = el.parentElement;
+    while (parent && parent !== layer) {
+      if (prelimSet.has(parent)) containers.add(parent);
+      parent = parent.parentElement;
+    }
+  }
+  if (!containers.size) return prelim;
+  return prelim.filter(({ el }) => !containers.has(el));
 }
 
 /** Nearest candidate in `dir` from `from`: distance along the axis, plus a heavier penalty off it. */
-function pick(from: DOMRect, dir: Dir, list: HTMLElement[], current: HTMLElement | null): HTMLElement | null {
+function pick(from: DOMRect, dir: Dir, list: Candidate[], current: HTMLElement | null): HTMLElement | null {
   const cx = from.left + from.width / 2;
   const cy = from.top + from.height / 2;
   let best: HTMLElement | null = null;
   let bestScore = Number.POSITIVE_INFINITY;
-  for (const el of list) {
+  for (const { el, rect: r } of list) {
     if (el === current || (current && (el.contains(current) || current.contains(el)))) continue;
-    const r = el.getBoundingClientRect();
     const ex = r.left + r.width / 2;
     const ey = r.top + r.height / 2;
     let primary: number;
@@ -130,10 +149,9 @@ export function moveFocus(dir: Dir): boolean {
   if (!active || !layer.contains(active)) {
     // Nothing focused yet: start at the top-left of the content on screen.
     const onScreen = list
-      .map((el) => ({ el, r: el.getBoundingClientRect() }))
-      .filter(({ el, r }) => !el.closest("header") && r.top >= 0 && r.bottom <= window.innerHeight)
-      .sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
-    const first = onScreen[0]?.el ?? list[0];
+      .filter(({ el, rect: r }) => !el.closest("header") && r.top >= 0 && r.bottom <= window.innerHeight)
+      .sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
+    const first = onScreen[0]?.el ?? list[0].el;
     focusEl(first);
     return true;
   }
@@ -159,8 +177,12 @@ function pressPlay() {
     return;
   }
   const layer = activeLayer();
+  const hiddenHeaders = new WeakSet<Element>();
+  for (const header of layer.querySelectorAll("header")) {
+    if (header.getBoundingClientRect().bottom <= 1) hiddenHeaders.add(header);
+  }
   const play = [...layer.querySelectorAll<HTMLElement>(".btn-play")].find(
-    (el) => usable(el) && !(el as HTMLButtonElement).disabled && !el.closest("[data-poster]"),
+    (el) => Boolean(usableRect(el, hiddenHeaders)) && !(el as HTMLButtonElement).disabled && !el.closest("[data-poster]"),
   );
   play?.click();
 }

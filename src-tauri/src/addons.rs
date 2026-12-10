@@ -74,7 +74,7 @@ pub struct AddonInfo {
     /// False when the profile switched it off (kept in the list, not consulted).
     pub enabled: bool,
     #[serde(skip)]
-    manifest: Value,
+    manifest: Arc<Value>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -278,6 +278,9 @@ pub struct AddonClient {
     /// catalogs take seconds to search: going back to the results, or deleting the last
     /// letter, answers at once instead of asking them again.
     searches: Mutex<HashMap<String, (Instant, Vec<AddonMeta>)>>,
+    /// Full title metadata by URL: opening details, episode chaining, related titles and
+    /// parental filtering frequently ask for the same title.
+    metas: Mutex<HashMap<String, (Instant, AddonMetaFull)>>,
     /// `"movie/tmdb:610253"` -> the IMDb id of that title, `None` when it has none.
     imdb_ids: Mutex<HashMap<String, Option<String>>>,
     /// `"es-ES|movie/tt1375666"` -> that title in that language, `None` when TMDB does not
@@ -287,6 +290,7 @@ pub struct AddonClient {
 
 const CATALOG_TTL: Duration = Duration::from_secs(5 * 60);
 const SEARCH_TTL: Duration = Duration::from_secs(10 * 60);
+const META_TTL: Duration = Duration::from_secs(15 * 60);
 
 impl AddonClient {
     pub fn new() -> Self {
@@ -300,6 +304,7 @@ impl AddonClient {
             manifests: Mutex::new(HashMap::new()),
             catalogs: Mutex::new(HashMap::new()),
             searches: Mutex::new(HashMap::new()),
+            metas: Mutex::new(HashMap::new()),
             imdb_ids: Mutex::new(HashMap::new()),
             localized: Mutex::new(HashMap::new()),
         }
@@ -326,10 +331,13 @@ impl AddonClient {
             .await
             .map_err(|_| "El manifest del addon no es JSON válido".to_string())?;
         let info = parse_manifest(&url, value, builtin)?;
-        self.manifests
-            .lock()
-            .unwrap()
-            .insert(url, (Instant::now(), info.clone()));
+        {
+            let mut manifests = self.manifests.lock().unwrap();
+            if manifests.len() > 100 {
+                manifests.clear();
+            }
+            manifests.insert(url, (Instant::now(), info.clone()));
+        }
         Ok(info)
     }
 
@@ -415,8 +423,9 @@ impl AddonClient {
         if let Ok(url) = normalize_manifest_url(url) {
             self.manifests.lock().unwrap().remove(&url);
             let base = base_of(&url);
-            self.catalogs.lock().unwrap().retain(|k, _| !k.starts_with(&base));
-            self.searches.lock().unwrap().retain(|k, _| !k.starts_with(&base));
+            self.catalogs.lock().unwrap().retain(|k, _| !k.starts_with(base));
+            self.searches.lock().unwrap().retain(|k, _| !k.starts_with(base));
+            self.metas.lock().unwrap().retain(|k, _| !k.starts_with(base));
         }
     }
 
@@ -483,8 +492,23 @@ impl AddonClient {
         }
         for addon in candidates {
             let path = format!("{}/meta/{}/{}.json", base_of(&addon.url), enc(kind), enc(id));
+            if let Some((at, meta)) = self.metas.lock().unwrap().get(&path).cloned() {
+                if at.elapsed() < META_TTL {
+                    if !crate::parental::allows(meta.meta.certification.as_deref()) {
+                        return Err(crate::parental::BLOCKED.into());
+                    }
+                    return Ok(meta);
+                }
+            }
             if let Ok(value) = self.get_json(&path).await {
                 if let Some(meta) = value.get("meta").and_then(parse_meta_full) {
+                    {
+                        let mut cache = self.metas.lock().unwrap();
+                        if cache.len() > 200 {
+                            cache.clear();
+                        }
+                        cache.insert(path, (Instant::now(), meta.clone()));
+                    }
                     if !crate::parental::allows(meta.meta.certification.as_deref()) {
                         return Err(crate::parental::BLOCKED.into());
                     }
@@ -572,7 +596,13 @@ impl AddonClient {
             .ok()
             .and_then(|full| full.meta.imdb)
             .filter(|imdb| imdb.starts_with("tt"));
-        self.imdb_ids.lock().unwrap().insert(key, imdb.clone());
+        {
+            let mut cache = self.imdb_ids.lock().unwrap();
+            if cache.len() > 2000 {
+                cache.clear();
+            }
+            cache.insert(key, imdb.clone());
+        }
         imdb.map(|imdb| format!("{imdb}{suffix}"))
     }
 
@@ -581,9 +611,10 @@ impl AddonClient {
     /// A collection link carries a name and nothing else, so each title has to be
     /// looked up before it can be drawn as a card.
     pub async fn metas(self: &Arc<Self>, addons: &[AddonInfo], kind: &str, ids: &[String]) -> Vec<AddonMeta> {
+        let shared_addons: Arc<[AddonInfo]> = Arc::from(addons);
         let mut handles = Vec::new();
         for id in ids.iter().take(MAX_RELATED_LOOKUPS).cloned() {
-            let addons = addons.to_vec();
+            let addons = Arc::clone(&shared_addons);
             let kind = kind.to_string();
             let me = Arc::clone(self);
             handles.push(tauri::async_runtime::spawn(async move {
@@ -870,7 +901,7 @@ fn parse_manifest(url: &str, value: Value, builtin: bool) -> Result<AddonInfo, S
         builtin,
         configure_url: (configurable && !builtin).then(|| format!("{}/configure", base_of(url))),
         enabled: true,
-        manifest: value,
+        manifest: Arc::new(value),
     })
 }
 
@@ -896,30 +927,64 @@ fn identity_of(s: &AddonStream) -> String {
     }
 }
 
+fn str_array<'a>(v: &'a Value, key: &str) -> &'a [Value] {
+    v.get(key)
+        .and_then(|x| x.as_array())
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+}
+
+fn any_eq(list: &[Value], target: &str) -> bool {
+    let mut has_str = false;
+    for item in list {
+        if let Some(s) = item.as_str() {
+            has_str = true;
+            if s == target {
+                return true;
+            }
+        }
+    }
+    !has_str
+}
+
+fn any_prefix(list: &[Value], id: &str) -> bool {
+    let mut has_str = false;
+    for item in list {
+        if let Some(p) = item.as_str() {
+            has_str = true;
+            if id.starts_with(p) {
+                return true;
+            }
+        }
+    }
+    !has_str
+}
+
+fn has_any_str(list: &[Value]) -> bool {
+    list.iter().any(|v| v.as_str().is_some())
+}
+
 /// Does the addon declare `resource` for this content type and id prefix?
 fn supports(addon: &AddonInfo, resource: &str, kind: &str, id: &str) -> bool {
-    let manifest = &addon.manifest;
+    let manifest = addon.manifest.as_ref();
     let Some(resources) = manifest.get("resources").and_then(|v| v.as_array()) else {
         return false;
     };
-    let global_types = strings(manifest, "types");
-    let global_prefixes = strings(manifest, "idPrefixes");
+    let global_types = str_array(manifest, "types");
+    let global_prefixes = str_array(manifest, "idPrefixes");
     resources.iter().any(|r| match r {
         Value::String(s) => {
-            s == resource
-                && (global_types.is_empty() || global_types.iter().any(|t| t == kind))
-                && (global_prefixes.is_empty() || global_prefixes.iter().any(|p| id.starts_with(p.as_str())))
+            s == resource && any_eq(global_types, kind) && any_prefix(global_prefixes, id)
         }
         Value::Object(o) => {
             if o.get("name").and_then(|n| n.as_str()) != Some(resource) {
                 return false;
             }
-            let own_types = strings(r, "types");
-            let own_prefixes = strings(r, "idPrefixes");
-            let types = if own_types.is_empty() { &global_types } else { &own_types };
-            let prefixes = if own_prefixes.is_empty() { &global_prefixes } else { &own_prefixes };
-            (types.is_empty() || types.iter().any(|t| t == kind))
-                && (prefixes.is_empty() || prefixes.iter().any(|p| id.starts_with(p.as_str())))
+            let own_types = str_array(r, "types");
+            let own_prefixes = str_array(r, "idPrefixes");
+            let types = if has_any_str(own_types) { own_types } else { global_types };
+            let prefixes = if has_any_str(own_prefixes) { own_prefixes } else { global_prefixes };
+            any_eq(types, kind) && any_prefix(prefixes, id)
         }
         _ => false,
     })
@@ -1334,7 +1399,7 @@ mod tests {
             builtin: false,
             configure_url: None,
             enabled: true,
-            manifest: Value::Null,
+            manifest: Arc::new(Value::Null),
         };
         // Peerflix / Torrentio: a bare info hash with a file index and trackers.
         let s = parse_stream(&addon, &serde_json::json!({

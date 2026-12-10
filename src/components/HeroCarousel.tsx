@@ -56,6 +56,7 @@ export function HeroCarousel({
   /** When the last slide came in by itself (timer or trailer over), for CLICK_GUARD_MS. */
   const autoAt = useRef(Number.NEGATIVE_INFINITY);
   const root = useRef<HTMLElement>(null);
+  const parallax = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const count = items.length;
   const byId = at.id ? items.findIndex((item) => item.id === at.id) : -1;
@@ -86,6 +87,23 @@ export function HeroCarousel({
   // The timer calls the latest one: the list it reads may have been rebuilt since it started.
   const autoAdvanceRef = useRef(autoAdvance);
   autoAdvanceRef.current = autoAdvance;
+
+  // Direct element parallax on scroll (avoids setting an inherited CSS var on the whole app).
+  useEffect(() => {
+    const scroller = root.current?.closest<HTMLElement>("[data-scroll-root]");
+    const layer = parallax.current;
+    if (!scroller || !layer) return;
+    let last = -1;
+    const sync = () => {
+      const y = Math.min(scroller.scrollTop, 900);
+      if (y === last) return;
+      last = y;
+      layer.style.transform = y > 0 ? `translate3d(0, ${y * 0.3}px, 0)` : "";
+    };
+    sync();
+    scroller.addEventListener("scroll", sync, { passive: true });
+    return () => scroller.removeEventListener("scroll", sync);
+  }, []);
 
   // Drop the outgoing backdrop once the cross-fade is over.
   useEffect(() => {
@@ -148,7 +166,6 @@ export function HeroCarousel({
         dragged.current = false;
       }}
       onPointerMove={(e) => {
-        if (e.pointerType !== "touch") setAiming(Boolean((e.target as Element).closest("[data-hero-actions], [data-hero-dots]")));
         if (dragStart.current == null) return;
         // The button came up where the hero never saw it (outside the window): no drag any more.
         if (!e.buttons) {
@@ -182,10 +199,7 @@ export function HeroCarousel({
       }}
     >
       {/* Backdrops: the wrapper carries the scroll parallax, each image its own fade. */}
-      <div
-        className="absolute inset-0 will-change-transform"
-        style={{ transform: "translateY(calc(var(--scroll-y, 0) * 0.3px))" }}
-      >
+      <div ref={parallax} className="absolute inset-0 will-change-transform">
         {previous?.backdropUrl ? (
           <img
             key={`prev-${previous.id}`}
@@ -248,7 +262,14 @@ export function HeroCarousel({
             {overview}
           </p>
         ) : null}
-        <div className="enter enter-d3 flex flex-wrap items-center gap-3" data-hero-actions>
+        <div
+          className="enter enter-d3 flex flex-wrap items-center gap-3"
+          data-hero-actions
+          onPointerEnter={(e) => {
+            if (e.pointerType !== "touch") setAiming(true);
+          }}
+          onPointerLeave={() => setAiming(false)}
+        >
           <Pill variant="primary" pill size="lg" className="btn-play" icon={<Play size={18} fill="currentColor" />} onClick={() => onPlay(current)}>
             {resume ? t("resume") : t("play")}
           </Pill>
@@ -260,7 +281,14 @@ export function HeroCarousel({
       </div>
 
       {count > 1 || trailerPhase === "playing" ? (
-        <div className="absolute right-page bottom-16 flex items-center gap-2" data-hero-dots>
+        <div
+          className="absolute right-page bottom-16 flex items-center gap-2"
+          data-hero-dots
+          onPointerEnter={(e) => {
+            if (e.pointerType !== "touch") setAiming(true);
+          }}
+          onPointerLeave={() => setAiming(false)}
+        >
           {trailerPhase === "playing" ? (
             <TrailerMuteButton muted={muted} onToggle={() => setMuted((v) => !v)} className="mr-2 h-8 w-8" />
           ) : null}

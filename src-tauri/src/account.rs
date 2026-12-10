@@ -1095,46 +1095,68 @@ async fn sync_inner(app: &tauri::AppHandle, state: &AppState, uid: &str, mut acc
     Ok(report)
 }
 
+struct Fnv1a(u64);
+
+impl Fnv1a {
+    fn new() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+    #[inline]
+    fn write_byte(&mut self, b: u8) {
+        self.0 ^= u64::from(b);
+        self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
+    }
+}
+
+impl std::io::Write for Fnv1a {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        for &b in buf {
+            self.write_byte(b);
+        }
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// FNV-1a over the canonical JSON: stable across Rust versions and key order, unlike
 /// `DefaultHasher`, so an update never makes every document look changed.
 fn doc_hash(doc: &Value) -> u64 {
-    let mut text = String::new();
-    canonical(doc, &mut text);
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    hash
+    let mut hasher = Fnv1a::new();
+    hash_canonical(doc, &mut hasher);
+    hasher.0
 }
 
-fn canonical(value: &Value, out: &mut String) {
+fn hash_canonical(value: &Value, out: &mut Fnv1a) {
     match value {
         Value::Object(map) => {
             let mut keys: Vec<&String> = map.keys().collect();
             keys.sort();
-            out.push('{');
+            out.write_byte(b'{');
             for (i, key) in keys.iter().enumerate() {
                 if i > 0 {
-                    out.push(',');
+                    out.write_byte(b',');
                 }
-                out.push_str(&Value::String((*key).clone()).to_string());
-                out.push(':');
-                canonical(&map[*key], out);
+                let _ = serde_json::to_writer(&mut *out, key.as_str());
+                out.write_byte(b':');
+                hash_canonical(&map[*key], out);
             }
-            out.push('}');
+            out.write_byte(b'}');
         }
         Value::Array(items) => {
-            out.push('[');
+            out.write_byte(b'[');
             for (i, item) in items.iter().enumerate() {
                 if i > 0 {
-                    out.push(',');
+                    out.write_byte(b',');
                 }
-                canonical(item, out);
+                hash_canonical(item, out);
             }
-            out.push(']');
+            out.write_byte(b']');
         }
-        other => out.push_str(&other.to_string()),
+        other => {
+            let _ = serde_json::to_writer(&mut *out, other);
+        }
     }
 }
 

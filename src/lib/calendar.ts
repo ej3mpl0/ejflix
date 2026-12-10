@@ -65,20 +65,21 @@ async function fetchCalendar(followed: Followed): Promise<CalendarEntry[]> {
     entries.push({ episode, airs });
   };
 
-  if (followed.hasServer) {
-    const data = await api.getCalendar(DAYS_BACK).catch(() => null);
-    if (data) {
-      const series = new Set([...data.followed, ...followed.jellyfin]);
-      for (const episode of data.episodes) {
-        const airs = airTime(episode.premiereDate);
-        if (airs != null && episode.seriesId && series.has(episode.seriesId) && inWindow(airs, now)) push(episode, airs);
-      }
+  const [serverData, metas] = await Promise.all([
+    followed.hasServer ? api.getCalendar(DAYS_BACK).catch(() => null) : Promise.resolve(null),
+    mapLimited(followed.online.slice(0, MAX_ONLINE_SERIES), CONCURRENCY, (id) =>
+      api.addonMeta("series", id).catch(() => null),
+    ),
+  ]);
+
+  if (serverData) {
+    const series = new Set([...serverData.followed, ...followed.jellyfin]);
+    for (const episode of serverData.episodes) {
+      const airs = airTime(episode.premiereDate);
+      if (airs != null && episode.seriesId && series.has(episode.seriesId) && inWindow(airs, now)) push(episode, airs);
     }
   }
 
-  const metas = await mapLimited(followed.online.slice(0, MAX_ONLINE_SERIES), CONCURRENCY, (id) =>
-    api.addonMeta("series", id).catch(() => null),
-  );
   for (const meta of metas) {
     if (!meta) continue;
     for (const video of meta.videos) {
@@ -113,7 +114,7 @@ export function markCalendarSeen(ms = Date.now()) {
  * with progress, or (Jellyfin) watched lately / in "Next up". Cached for the session
  * for a few minutes, shared by Home, the header and the calendar view.
  */
-export function useCalendar(hasServer: boolean, userId: string) {
+export function useCalendar(hasServer: boolean, userId: string, enabled = true) {
   const { onlineList, flags } = useUserData();
   const { lists } = useCustomLists();
   const [progressSeries, setProgressSeries] = useState<string[] | null>(null);
@@ -122,6 +123,7 @@ export function useCalendar(hasServer: boolean, userId: string) {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    if (!enabled) return;
     let alive = true;
     // Another profile: nothing cached belongs to it.
     if (cacheUser !== userId) {
@@ -140,9 +142,10 @@ export function useCalendar(hasServer: boolean, userId: string) {
     return () => {
       alive = false;
     };
-  }, [userId]);
+  }, [userId, enabled]);
 
   const followed = useMemo<Followed>(() => {
+    if (!enabled) return { hasServer, jellyfin: [], online: [] };
     const online = new Set<string>();
     const jellyfin = new Set<string>();
     for (const movie of onlineList) if (movie.external?.type === "series") online.add(movie.external.metaId);
@@ -154,12 +157,12 @@ export function useCalendar(hasServer: boolean, userId: string) {
       }
     }
     return { hasServer, jellyfin: [...jellyfin].sort(), online: [...online].sort() };
-  }, [onlineList, progressSeries, lists, hasServer]);
+  }, [onlineList, progressSeries, lists, hasServer, enabled]);
   const key = `${userId}|${followed.hasServer}|${followed.jellyfin.join(",")}|${followed.online.join(",")}`;
 
   useEffect(() => {
     // Wait for the online progress, or the first load would miss those series.
-    if (progressSeries == null) return;
+    if (!enabled || progressSeries == null) return;
     let alive = true;
     if (!cache || cache.key !== key || Date.now() - cache.at > TTL_MS) {
       cache = { key, at: Date.now(), job: fetchCalendar(followed) };
@@ -179,14 +182,15 @@ export function useCalendar(hasServer: boolean, userId: string) {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, tick, progressSeries == null]);
+  }, [key, tick, progressSeries == null, enabled]);
 
   useEffect(() => {
+    if (!enabled) return;
     seenListeners.add(setSeen);
     return () => {
       seenListeners.delete(setSeen);
     };
-  }, []);
+  }, [enabled]);
 
   const reload = useCallback(() => {
     invalidateCalendar();
@@ -195,11 +199,12 @@ export function useCalendar(hasServer: boolean, userId: string) {
 
   // A new parental limit changes which series and episodes the profile may see.
   useEffect(() => {
+    if (!enabled) return;
     const unlisten = api.onParentalChanged(reload);
     return () => {
       void unlisten.then((fn) => fn());
     };
-  }, [reload]);
+  }, [reload, enabled]);
 
   /** Aired since the last visit to the calendar (at most a week back) and not watched. */
   const isNew = useCallback(

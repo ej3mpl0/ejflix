@@ -50,7 +50,7 @@ function EntryCard({
         aria-label={`${episode.seriesName ?? ""} ${code} ${episode.name}`.trim()}
       >
         <span className="relative block aspect-video w-full overflow-hidden bg-panel">
-          {image ? <img src={image} alt="" loading="lazy" className="h-full w-full object-cover" /> : null}
+          {image ? <img src={image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" /> : null}
           {fresh ? (
             <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-on-accent shadow-[0_2px_8px_rgb(0_0_0_/_0.5)]">
               {t("newBadge")}
@@ -132,8 +132,16 @@ export function CalendarPage({
   const maxOffset = 8;
   const title =
     offset === 0 ? t("weekThis") : offset === -1 ? t("weekLast") : offset === 1 ? t("weekNext") : t("weekOf");
-  const fmt = (ms: number, withMonth: boolean) =>
-    new Intl.DateTimeFormat(locale, withMonth ? { day: "numeric", month: "long" } : { day: "numeric" }).format(ms);
+  const formatters = useMemo(
+    () => ({
+      dayOnly: new Intl.DateTimeFormat(locale, { day: "numeric" }),
+      dayMonth: new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }),
+      weekdayShort: new Intl.DateTimeFormat(locale, { weekday: "short" }),
+      dayLong: new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }),
+    }),
+    [locale],
+  );
+  const fmt = (ms: number, withMonth: boolean) => (withMonth ? formatters.dayMonth : formatters.dayOnly).format(ms);
   const end = days[6].day;
   const sameMonth = new Date(start).getMonth() === new Date(end).getMonth();
   const range = t("weekRange", { from: fmt(start, !sameMonth), to: fmt(end, true) });
@@ -178,11 +186,11 @@ export function CalendarPage({
         {days.map(({ day, items }) => {
           const isToday = day === today;
           const past = day < today;
-          const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" }).format(day).replace(".", "");
+          const weekday = formatters.weekdayShort.format(day).replace(".", "");
           return (
             <section
               key={day}
-              aria-label={new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(day)}
+              aria-label={formatters.dayLong.format(day)}
               className={cn(
                 "flex min-h-[420px] flex-col gap-2.5 rounded-card p-2.5 pt-3.5",
                 isToday ? "bg-panel" : "bg-surface",

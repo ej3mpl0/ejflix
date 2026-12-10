@@ -64,18 +64,20 @@ the controls.
 **Without a server** — Local profiles with an optional PIN. Stremio addons feed the
 catalogs and the sources; pick one and it plays in the same mpv, remembers where you
 left it and chains the next episode on its own. Sources can be filtered by quality,
-availability and language, or downloaded to disk.
+availability and language.
 
 **Live TV** — M3U playlists and Xtream Codes accounts with their XMLTV guide, groups,
-favourites and zapping from inside the player.
+favourites, virtualized channel/EPG browsing and zapping from inside the player.
 
 **Your account** — Optional. Sign up from the app or at [ejflix.xyz](https://ejflix.xyz)
 (email confirmation, two-step verification, password recovery) and your servers,
 addons, IPTV lists, My list, watched titles and progress follow you from one PC to the
 next. The website manages all of it, plus your devices. Local profiles work without it.
 
-**The rest** — An AMOLED black mode, Discord Rich Presence, and updates that install
-themselves in one click.
+**Light by design** — Rust handles networking, gzip/XMLTV/M3U parsing, torrents and mpv
+IPC; the transparent player overlay WebView is created only during playback and torn down
+when idle; large grids and the EPG guide virtualize their rows; plus an AMOLED black mode,
+Discord Rich Presence and one-click updates.
 
 <div align="center">
 
@@ -137,23 +139,6 @@ More `manifest.json` URLs (Torrentio, Comet, AIOStreams...) go in **Settings ›
 
 The Jellyfin token is never sent to an addon host; only the headers the addon itself
 asks for travel with the stream request.
-
-</details>
-
-<details>
-<summary><b>Downloading a source</b></summary>
-
-<br>
-
-Every source carries a three-dot menu with **Download** and **Copy link**. Files go to
-`Downloads\ejFlix` under the name the addon reports; an existing file is never
-overwritten, and a download in flight is written as `<name>.part`, so cancelling leaves
-nothing behind.
-
-The header icon shows what is running, with progress, cancel and a shortcut that opens
-the finished file in Explorer. Three downloads run at a time and the list survives
-restarts. Rust does the downloading with the addon's own headers, so the stream URL —
-which often carries a debrid key — never leaves the backend.
 
 </details>
 
@@ -269,7 +254,7 @@ Locked controls ignore every key until you click the video and tap unlock.
 
 ```bash
 npm install
-npm run prepare-mpv     # puts mpv.exe in src-tauri/resources/
+npm run prepare-mpv     # puts mpv.exe in src-tauri/resources/ (or: .\scripts\prepare-mpv.ps1 -Slim)
 npm run tauri dev
 ```
 
@@ -277,6 +262,13 @@ Node 22+, Rust with the MSVC toolchain, and the C++ build tools. On a network dr
 point `CARGO_TARGET_DIR` at a local folder first. `EJFLIX_DATA_DIR` runs the app against
 a throwaway data store, which is how the screenshots get taken without touching a real
 profile.
+
+To cut the Windows installer size further, [Build slim mpv](.github/workflows/build-mpv.yml)
+cross-compiles a playback-only, stripped `mpv.exe` (using the overrides in
+`scripts/mpv-slim/` to drop encoders, muxers, unused filters, Lua, JS, VapourSynth and
+disc libraries while keeping D3D11VA, HDR, WASAPI, libass, night mode and multi-view)
+and can publish it to a `mpv-slim` GitHub release that
+[Release](.github/workflows/release.yml) can pin via `MPV_URL` and `MPV_SHA256`.
 
 `npm run tauri build` writes the installer to
 `src-tauri/target/release/bundle/nsis/`. To publish, bump the version in `package.json`,
@@ -292,13 +284,15 @@ these:
 
 - **[mpv](https://mpv.io/)** ([source](https://github.com/mpv-player/mpv)) does all the
   playing. Every frame, the HDR, the seeking, the subtitle rendering and the audio
-  downmix are mpv, driven over its IPC socket in a child window. The installer ships a
+  downmix are mpv, driven over its IPC socket in a child window. Releases ship a
   Windows build from
-  [shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake), which
-  bundles **[FFmpeg](https://ffmpeg.org/)** and
-  **[libplacebo](https://code.videolan.org/videolan/libplacebo)**. That binary is
-  redistributed unmodified and keeps its own licence (GPLv2+ / LGPLv2.1+ depending on
-  how it was compiled); its source is at the links above.
+  [shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake) (or the
+  playback-only slim build compiled with the same toolchain via
+  [build-mpv.yml](.github/workflows/build-mpv.yml)), which bundles
+  **[FFmpeg](https://ffmpeg.org/)** and
+  **[libplacebo](https://code.videolan.org/videolan/libplacebo)**. That binary keeps its
+  own licence (GPLv2+ / LGPLv2.1+ depending on how it was compiled); its source is at the
+  links above.
 - **[Tauri](https://tauri.app/)** for the window, the webview bridge and the installer,
   with **[Rust](https://www.rust-lang.org/)**,
   [reqwest](https://github.com/seanmonstar/reqwest), [tokio](https://tokio.rs/),

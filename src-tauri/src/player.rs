@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
@@ -521,12 +521,12 @@ impl Player {
                 if !foreground_is_ours(overlay) && foreground_is_ours(parent) {
                     let esc_down = unsafe { GetAsyncKeyState(VK_ESCAPE) } as u16 & 0x8000 != 0;
                     if esc_down && !esc {
-                        let _ = app.emit("player://hotkey", "escape");
+                        let _ = app.emit_to("player-overlay", "player://hotkey", "escape");
                     }
                     esc = esc_down;
                     let space_down = unsafe { GetAsyncKeyState(VK_SPACE) } as u16 & 0x8000 != 0;
                     if space_down && !space {
-                        let _ = app.emit("player://hotkey", "space");
+                        let _ = app.emit_to("player-overlay", "player://hotkey", "space");
                     }
                     space = space_down;
                 } else {
@@ -640,7 +640,6 @@ impl Player {
                 mini: state.mini,
                 ..PlayerState::default()
             };
-            state.title = title.to_string();
         }
         *self.context.write().await = Some(context);
         *self.credits_start.lock().unwrap() = None;
@@ -750,7 +749,7 @@ impl Player {
         }
         let _ = self.command(json!(["set_property", "pause", false]), false).await;
         self.running.store(true, Ordering::SeqCst);
-        let _ = app.emit("player://state", self.state.read().await.clone());
+        let _ = app.emit_to("player-overlay", "player://state", self.state.read().await.clone());
         Ok(())
     }
 
@@ -980,7 +979,7 @@ impl Player {
             state.mini = true;
             state.clone()
         };
-        let _ = app.emit("player://state", snapshot);
+        let _ = app.emit_to("player-overlay", "player://state", snapshot);
         Ok(())
     }
 
@@ -1016,14 +1015,13 @@ impl Player {
         }
         self.resize();
         crate::sync_player_overlay(app);
-        let _ = app.emit("player://state", snapshot);
+        let _ = app.emit_to("player-overlay", "player://state", snapshot);
         Ok(fullscreen)
     }
 
     /// Current values of the `READABLE` properties (missing ones are null).
     pub async fn props(&self) -> serde_json::Map<String, Value> {
-        let mut out = serde_json::Map::new();
-        for name in READABLE {
+        let futures = READABLE.iter().map(|&name| async move {
             let value = match tokio::time::timeout(
                 Duration::from_millis(800),
                 self.command(json!(["get_property", name]), true),
@@ -1033,7 +1031,12 @@ impl Player {
                 Ok(Ok(reply)) => reply.get("data").cloned().unwrap_or(Value::Null),
                 _ => Value::Null,
             };
-            out.insert((*name).to_string(), value);
+            (name, value)
+        });
+        let results = futures_util::future::join_all(futures).await;
+        let mut out = serde_json::Map::with_capacity(results.len());
+        for (name, value) in results {
+            out.insert(name.to_string(), value);
         }
         out
     }
@@ -1064,6 +1067,8 @@ impl Player {
         let pipe_name = format!(r"\\.\pipe\ejflix-mpv-{}", std::process::id());
         let video = *self.video_hwnd.lock().unwrap();
         let mut args = vec![
+            "--no-config".into(),
+            "--load-scripts=no".into(),
             "--idle=yes".into(),
             "--force-window=yes".into(),
             "--keep-open=yes".into(),
@@ -1237,6 +1242,9 @@ async fn ipc_loop(
         }
     });
 
+    const CONTINUOUS_EMIT_INTERVAL: Duration = Duration::from_millis(125);
+    let mut last_continuous_emit = Instant::now() - CONTINUOUS_EMIT_INTERVAL;
+
     while let Ok(Some(line)) = lines.next_line().await {
         if line.is_empty() {
             continue;
@@ -1265,10 +1273,12 @@ async fn ipc_loop(
             }
         }
         if event == Some("property-change") {
-            apply_property(&state, &msg).await;
-            if running.load(Ordering::SeqCst) {
-                let snapshot = state.read().await.clone();
-                let _ = app.emit("player://state", snapshot);
+            let active = running.load(Ordering::SeqCst);
+            let now = Instant::now();
+            let can_emit_continuous = now.duration_since(last_continuous_emit) >= CONTINUOUS_EMIT_INTERVAL;
+            if let Some(snapshot) = apply_property(&state, &msg, active, can_emit_continuous).await {
+                last_continuous_emit = now;
+                let _ = app.emit_to("player-overlay", "player://state", snapshot);
             }
         }
     }
@@ -1289,12 +1299,29 @@ async fn wait_for_pipe(
     Err("mpv no abrió el pipe IPC".into())
 }
 
-async fn apply_property(state: &Arc<RwLock<PlayerState>>, msg: &Value) {
+async fn apply_property(
+    state: &Arc<RwLock<PlayerState>>,
+    msg: &Value,
+    active: bool,
+    can_emit_continuous: bool,
+) -> Option<PlayerState> {
     let name = msg.get("name").and_then(|v| v.as_str()).unwrap_or("");
     let data = msg.get("data");
     let mut state = state.write().await;
+    let mut immediate = true;
     match name {
-        "time-pos" => state.time = data.and_then(|v| v.as_f64()).unwrap_or(state.time),
+        "time-pos" => {
+            if let Some(next) = data.and_then(|v| v.as_f64()) {
+                let prev = state.time;
+                state.time = next;
+                // Emit immediately on seeks, first non-zero tick, or while paused; throttle steady ticks.
+                if !state.paused && prev > 0.0 && (next - prev).abs() < 1.5 {
+                    immediate = false;
+                }
+            } else {
+                immediate = false;
+            }
+        }
         "duration" => state.duration = data.and_then(|v| v.as_f64()).unwrap_or(state.duration),
         "pause" => state.paused = data.and_then(|v| v.as_bool()).unwrap_or(state.paused),
         "volume" => state.volume = data.and_then(|v| v.as_f64()).map(clamp_volume).unwrap_or(state.volume),
@@ -1303,7 +1330,10 @@ async fn apply_property(state: &Arc<RwLock<PlayerState>>, msg: &Value) {
         "paused-for-cache" => state.buffering = data.and_then(|v| v.as_bool()).unwrap_or(false),
         "aid" => state.aid = parse_track_id(data),
         "sid" => state.sid = parse_track_id(data),
-        "demuxer-cache-time" => state.cache_time = data.and_then(|v| v.as_f64()).unwrap_or(0.0),
+        "demuxer-cache-time" => {
+            state.cache_time = data.and_then(|v| v.as_f64()).unwrap_or(0.0);
+            immediate = false;
+        }
         "speed" => state.speed = data.and_then(|v| v.as_f64()).unwrap_or(state.speed),
         "sub-delay" => state.sub_delay = data.and_then(|v| v.as_f64()).unwrap_or(state.sub_delay),
         "audio-delay" => state.audio_delay = data.and_then(|v| v.as_f64()).unwrap_or(state.audio_delay),
@@ -1334,7 +1364,12 @@ async fn apply_property(state: &Arc<RwLock<PlayerState>>, msg: &Value) {
                     .collect();
             }
         }
-        _ => {}
+        _ => return None,
+    }
+    if active && (immediate || can_emit_continuous) {
+        Some(state.clone())
+    } else {
+        None
     }
 }
 

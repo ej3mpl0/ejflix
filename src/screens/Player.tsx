@@ -148,6 +148,9 @@ export function Player({
   const overUi = useRef(false);
   const lockedRef = useRef(false);
   lockedRef.current = locked;
+  const visibleRef = useRef(false);
+  visibleRef.current = visible;
+  const lastBumpAt = useRef(0);
   const overlay = mode === "overlay";
   /** IPTV channel: no timeline, arrows and the wheel (optionally) change channel. */
   const live = movie.live ?? null;
@@ -168,6 +171,9 @@ export function Player({
       showLockHint();
       return;
     }
+    const now = performance.now();
+    if (visibleRef.current && now - lastBumpAt.current < 200) return;
+    lastBumpAt.current = now;
     setVisible(true);
     revealRef.current();
     window.clearTimeout(hideTimer.current);
@@ -207,6 +213,12 @@ export function Player({
     mounted.current = true;
     return () => {
       mounted.current = false;
+      window.clearTimeout(hideTimer.current);
+      window.clearTimeout(volTimer.current);
+      window.clearTimeout(flashTimer.current);
+      window.clearTimeout(clickTimer.current);
+      window.clearTimeout(lockHintTimer.current);
+      window.clearTimeout(osdTimer.current);
     };
   }, []);
 
@@ -397,8 +409,8 @@ export function Player({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [movie, overlay, attempt]);
 
-  // Live peers / speed of the torrent while it opens (engine) or plays (overlay).
-  const playingHash = overlay ? (movie.external?.stream?.infoHash ?? null) : torrentHash;
+  // Live peers / speed of the torrent while it opens (engine) or when the stats overlay is open.
+  const playingHash = overlay ? (stats ? (movie.external?.stream?.infoHash ?? null) : null) : torrentHash;
   useEffect(() => {
     if (!playingHash) {
       setTorrent(null);
@@ -1081,10 +1093,7 @@ export function Player({
   }
 
   return (
-    <div
-      className={`relative h-full w-full bg-transparent ${visible ? "" : "cursor-none"}`}
-      onMouseMove={bump}
-    >
+    <div className={`relative h-full w-full bg-transparent ${visible ? "" : "cursor-none"}`}>
       {splash ? (
         <div className={`pointer-events-none absolute inset-0 z-10 bg-black ${ready ? "splash-out" : ""}`}>
           {movie.backdropUrl ? (

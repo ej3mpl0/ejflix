@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FileVideo, FolderOpen, Play, X } from "lucide-react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "../lib/api";
-import { useDownloads } from "../lib/downloads-context";
 import { errorText } from "../lib/errors";
-import { cn, formatBytes } from "../lib/format";
+import { cn } from "../lib/format";
 import { fileName, isMediaPath, localMovie, parentDir } from "../lib/media-file";
 import { useI18n } from "../lib/locale-context";
 import type { Movie } from "../lib/types";
@@ -42,8 +41,8 @@ function saveRecent(userId: string, items: RecentFile[]) {
 }
 
 /**
- * Local files in the same mpv player as everything else. Drop a download on the page
- * or pick it; finished downloads from the app are listed so they can be played too.
+ * Local files in the same mpv player as everything else. Drop a file on the page
+ * or pick one from disk.
  */
 export function LocalPlayer({
   userId,
@@ -55,7 +54,6 @@ export function LocalPlayer({
   onPlay: (movie: Movie) => void;
 }) {
   const { t, locale } = useI18n();
-  const { items } = useDownloads();
   const [recent, setRecent] = useState<RecentFile[]>(() => loadRecent(userId));
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -151,10 +149,8 @@ export function LocalPlayer({
     }
   };
 
-  const downloads = items.filter((item) => item.status === "done" && isMediaPath(item.path));
-  const downloadPaths = new Set(downloads.map((item) => item.path.toLowerCase()));
-  const opened = recent.filter((item) => !downloadPaths.has(item.path.toLowerCase()));
   const last = recent[0] ?? null;
+  const older = recent.slice(1);
 
   return (
     <div className="page-enter px-page pt-28 pb-16">
@@ -240,52 +236,26 @@ export function LocalPlayer({
             </section>
           ) : null}
 
-          {downloads.length ? (
-            <section>
-              <h2 className="mb-2 flex items-baseline gap-2.5 text-[19px] font-semibold">
-                {t("localPlayerDownloads")}
-                <span className="font-sans text-[13px] font-medium text-dim tabular">{downloads.length}</span>
-              </h2>
-              <div className="-mx-2">
-                {downloads.map((item) => {
-                  const label = item.title || item.name;
-                  return (
-                    <FileRow
-                      key={item.id}
-                      name={item.name || label}
-                      label={label}
-                      hint={[item.source, item.total > 0 ? formatBytes(item.total) : null].filter(Boolean).join(", ")}
-                      title={item.path}
-                      onPlay={() => void playPaths([item.path], label)}
-                    />
-                  );
-                })}
-              </div>
-            </section>
-          ) : null}
-
-          {opened.length > (last && !downloadPaths.has(last.path.toLowerCase()) ? 1 : 0) ? (
+          {older.length ? (
             <section>
               <h2 className="mb-2 text-[19px] font-semibold">{t("localPlayerRecent")}</h2>
               <div className="-mx-2">
-                {opened
-                  .filter((item) => item !== last)
-                  .map((item) => (
-                    <FileRow
-                      key={item.path}
-                      name={item.name}
-                      label={item.name}
-                      hint={relativeTime(item.at, locale)}
-                      title={item.path}
-                      onPlay={() => void playPaths([item.path])}
-                      onRemove={() => forget(item.path)}
-                    />
-                  ))}
+                {older.map((item) => (
+                  <FileRow
+                    key={item.path}
+                    name={item.name}
+                    label={item.name}
+                    hint={relativeTime(item.at, locale)}
+                    title={item.path}
+                    onPlay={() => void playPaths([item.path])}
+                    onRemove={() => forget(item.path)}
+                  />
+                ))}
               </div>
             </section>
           ) : null}
 
-          {!last && !downloads.length ? (
+          {!last ? (
             <p className="rounded-card bg-surface p-5 text-[14px] leading-[1.55] text-muted">{t("localPlayerEmpty")}</p>
           ) : null}
         </aside>
