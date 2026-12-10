@@ -71,8 +71,11 @@ Desktop.ini
 *.sln
 *.sw?
 
-# Cursor local state (keep committed project skills in .agents/)
+# Local AI/editor state and agent skills
 .cursor/
+.claude/
+.agents/
+skills-lock.json
 
 # Website (separate project, lives in its own repo)
 web/
