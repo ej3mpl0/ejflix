@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ExternalLink, LoaderCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, ExternalLink, LoaderCircle } from "lucide-react";
 import { AddonImport } from "../components/AddonImport";
 import { Pill } from "../components/Pill";
 import { Chip } from "../components/Chip";
@@ -30,11 +30,24 @@ const QUICK_SUBTITLES = ["spa", "eng", "off"] as const;
  * free or configured; the rest are brought from Stremio or pasted). Everything stays
  * editable in Settings, so each step can be skipped.
  */
-export function SetupStep({ onDone }: { onDone: () => void }) {
+export function SetupStep({
+  syncedFromAccount = false,
+  onDone,
+}: {
+  syncedFromAccount?: boolean;
+  onDone: () => void;
+}) {
   const { t } = useI18n();
   const { settings, update } = useSettings();
-  const [step, setStep] = useState<Step>("language");
+  const hasSyncedSetup = syncedFromAccount || settings.addons.urls.some((url) => !isPeerflixUrl(url));
+  const [step, setStep] = useState<Step>(() => (hasSyncedSetup ? "torrents" : "language"));
   const [imported, setImported] = useState(0);
+
+  useEffect(() => {
+    if (hasSyncedSetup) {
+      setStep((prev) => (prev === "language" ? "torrents" : prev));
+    }
+  }, [hasSyncedSetup]);
   const [configuring, setConfiguring] = useState(false);
   const [manifest, setManifest] = useState("");
   const [peerflixError, setPeerflixError] = useState<string | null>(null);
@@ -157,18 +170,35 @@ export function SetupStep({ onDone }: { onDone: () => void }) {
     return (
       <OnboardingFrame
         overlay
-        step={STEP_NUMBER.torrents}
+        step={hasSyncedSetup ? undefined : STEP_NUMBER.torrents}
         visual={<TorrentsVisual enabled={torrents} />}
         footer={
-          <>
-            {back("language")}
-            <Pill variant="primary" size="lg" icon={<ArrowRight size={20} strokeWidth={1.75} />} onClick={() => setStep("addons")}>
-              {t("next")}
-            </Pill>
-          </>
+          hasSyncedSetup ? (
+            <>
+              <Pill variant="ghost" size="lg" className="mr-auto" onClick={finish}>
+                {t("setupSkip")}
+              </Pill>
+              <Pill variant="primary" size="lg" icon={<Check size={20} strokeWidth={2} />} onClick={finish}>
+                {t("setupFinish")}
+              </Pill>
+            </>
+          ) : (
+            <>
+              {back("language")}
+              <Pill variant="primary" size="lg" icon={<ArrowRight size={20} strokeWidth={1.75} />} onClick={() => setStep("addons")}>
+                {t("next")}
+              </Pill>
+            </>
+          )
         }
       >
         <div className="max-w-[460px]">
+          {hasSyncedSetup ? (
+            <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/[0.06] px-3.5 py-1.5 text-[12.5px] font-medium text-muted shadow-[inset_0_0_0_1px_rgb(255_255_255_/_0.08)]">
+              <CheckCircle2 size={14} strokeWidth={2} className="shrink-0 text-success" />
+              <span>{t("setupAccountSyncedNote")}</span>
+            </p>
+          ) : null}
           <StepHeading title={t("setupTorrentsTitle")} text={t("setupTorrentsText")} />
           <div role="radiogroup" aria-label={t("setupTorrentsTitle")}>
             <ChoiceRow

@@ -47,7 +47,15 @@ function UpdateAvailableGate({ blocked }: { blocked: boolean }) {
  * First-run setup (torrents, Peerflix, addon import) of a profile that has not been through it.
  * `children` learns whether it is showing, so the screen behind can step out of reach.
  */
-function SetupGate({ enabled, children }: { enabled: boolean; children: (showing: boolean) => ReactNode }) {
+function SetupGate({
+  enabled,
+  syncedFromAccount,
+  children,
+}: {
+  enabled: boolean
+  syncedFromAccount: boolean
+  children: (showing: boolean) => ReactNode
+}) {
   const { settings, ready } = useSettings();
   const [closed, setClosed] = useState(false);
   const showing = enabled && ready && !closed && !settings.onboarding.setupDone;
@@ -55,7 +63,7 @@ function SetupGate({ enabled, children }: { enabled: boolean; children: (showing
     <>
       {showing ? (
         <Suspense fallback={null}>
-          <SetupStep onDone={() => setClosed(true)} />
+          <SetupStep syncedFromAccount={syncedFromAccount} onDone={() => setClosed(true)} />
         </Suspense>
       ) : null}
       {children(showing)}
@@ -89,6 +97,7 @@ function AppInner() {
   // The ejFlix account is offered once per profile ("not now" is remembered by Rust),
   // and the code of a second factor enrolled elsewhere is asked for when it shows up.
   const [accountGate, setAccountGate] = useState<AccountGate>("checking");
+  const [accountSynced, setAccountSynced] = useState(false);
   const mfaLater = useRef(false);
 
   useEffect(() => {
@@ -124,10 +133,14 @@ function AppInner() {
     };
   }, [session?.userId]);
 
-  // The account pulled a server linked on another PC: the session gains it.
+  // The account pulled data configured on the web or another PC.
   useEffect(() => {
+    setAccountSynced(false);
     if (!session) return;
     const unlisten = api.onAccountSynced((report) => {
+      if (report.pulled.includes("addons") || report.pulled.includes("settings")) {
+        setAccountSynced(true);
+      }
       if (!report.pulled.includes("servers")) return;
       api
         .sessionCurrent()
@@ -261,7 +274,7 @@ function AppInner() {
                 </Suspense>
               ) : null}
               {/* Home stays mounted while playing so the view and scroll survive the trip. */}
-              <SetupGate enabled={accountGate === "none"}>
+              <SetupGate enabled={accountGate === "none"} syncedFromAccount={accountSynced}>
                 {(setupShowing) => (
                   <Suspense fallback={<div className="h-full bg-base" />}>
                     <Home
